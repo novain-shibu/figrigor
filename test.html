@@ -10,8 +10,8 @@
 <p id="summary">running...</p>
 <table id="t"><thead><tr><th>suite</th><th>cases</th><th>checks</th><th>failed</th><th>worst rel. error</th></tr></thead><tbody></tbody></table>
 <pre id="fails"></pre>
-<script src="stats.js?v=49"></script>
-<script src="xlsx.js?v=49"></script>
+<script src="stats.js?v=52"></script>
+<script src="xlsx.js?v=52"></script>
 <script>
 const TOL = 1e-6;
 function rel(a, b) { const d = Math.abs(a - b), s = Math.max(Math.abs(a), Math.abs(b)); return s < 1e-300 ? d : d / s; }
@@ -184,6 +184,14 @@ async function run() {
       out.push(["cmp diff", m.diff, e.diff, 1e-12 * Math.sqrt(r.sst)], ["cmp p raw", m.pRaw, e.p, 1e-15], ["cmp p sidak", m.p, e.ps, 1e-15]); });
     const ct = Stats.mixedCompare(d.g, d.Y, "timeWithinGroup").comparisons, rt = d.cmpTime.flat();
     ct.forEach((c, i) => out.push(["time-within-group p", c.p, rt[i], 1e-15]));
+    return out; });
+  // ---- batch 9: odds ratio (Woolf) and relative risk (Katz) intervals (cases9.json, made by reference/b9_odds_ratio_relative_risk)
+  let C9 = null; try { C9 = await (await fetch("cases9.json")).json(); } catch (e) { fails.push("cases9.json missing"); }
+  if (C9) suite("SciPy: odds ratio and relative risk with 95% CI; Fisher P", C9.cases, d => {
+    const f = Stats.fisher2x2(d.table), out = [["Fisher P", f.p, d.fisher_p]];
+    if (d.or_ci === null) out.push(["zero cell: no interval", f.orCI || f.rrCI ? 0 : 1, 1]);
+    else out.push(["OR", f.oddsRatio, d.or_], ["OR lower", f.orCI[0], d.or_ci[0]], ["OR upper", f.orCI[1], d.or_ci[1]],
+                  ["RR", f.relativeRisk, d.rr], ["RR lower", f.rrCI[0], d.rr_ci[0]], ["RR upper", f.rrCI[1], d.rr_ci[1]]);
     return out; });
   // ---- batch 8: survival extras + comparing two curves (cases8.json, made by reference/b8_survival_extras_two_curves)
   let C8 = null; try { C8 = await (await fetch("cases8.json")).json(); } catch (e) { fails.push("cases8.json missing"); }

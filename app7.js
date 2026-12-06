@@ -45,7 +45,7 @@ const APP_VERSION = "0.9.0";
   new MutationObserver(stamp).observe(m, { childList: true, characterData: true, subtree: true }); stamp();
   const h = document.querySelector("header"), b = document.createElement("span");
   b.className = "badge";
-  b.innerHTML = `v${APP_VERSION} · <a href="test.html" target="_blank" rel="noopener">checked against R: open the test page</a> · <a href="index.html?check=real" target="_blank" rel="noopener">see it on published data</a>`;
+  b.innerHTML = `v${APP_VERSION} · <a href="test.html" target="_blank" rel="noopener">checked against R and SciPy: open the test page</a> · <a href="index.html?check=real" target="_blank" rel="noopener">see it on published data</a>`;
   h.appendChild(b);
 })();
 

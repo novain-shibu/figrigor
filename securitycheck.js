@@ -40,6 +40,10 @@ async function securityCheck() {
   // zip bomb in a link is refused, not unpacked
   let bombOk = false; try { const big = "0".repeat(25e6); await unpack(await pack({ v: 1, f: { data: big } })); } catch (e) { bombOk = /20 MB/.test(e.message); }
   rows.push({ what: "link holding more than 20 MB is refused", ok: bombOk, note: bombOk ? "" : "was unpacked" });
+  // a huge table (e.g. from a link) is refused with a message instead of freezing the page
+  setMode("groups"); $("data").value = "A\tB\n" + "1\t2\n".repeat(25000); MODES.groups[2](); await wait(20);
+  const bigOk = /20,000/.test($("result").innerText) && !$("chart").innerHTML.includes("<circle");
+  rows.push({ what: "table with 25,000 rows is refused with a message", ok: bigOk, note: bigOk ? "" : "was analysed or froze" });
   // the page may not send anything anywhere: a request to another site must be blocked by the policy
   let netBlocked = false; try { await fetch("https://example.com/", { mode: "no-cors" }); } catch (e) { netBlocked = true; }
   rows.push({ what: "page cannot send data to another site", ok: netBlocked, note: netBlocked ? "" : "request was allowed" });

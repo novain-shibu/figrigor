@@ -106,21 +106,25 @@ function setState(s) { // from a share link or project file: only the app's own 
   if (s.f && s.f.mref && s.mode === "many") { $("mref").value = s.f.mref; runMany(); }
 }
 const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+// deflate-raw needs Chrome/Edge 103+, Firefox 113+ or Safari 16.4+; older browsers get a plain message, not a crash
+function rawStream(kind) { try { return kind === "c" ? new CompressionStream("deflate-raw") : new DecompressionStream("deflate-raw"); }
+  catch (e) { throw new Error("this browser is too old for share links (it needs Chrome or Edge 103+, Firefox 113+ or Safari 16.4+); update it, or use Save project"); } }
 const unb64u = str => Uint8Array.from(atob(str.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-async function pack(obj) { const cs = new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+async function pack(obj) { const cs = new Blob([JSON.stringify(obj)]).stream().pipeThrough(rawStream("c"));
   const buf = new Uint8Array(await new Response(cs).arrayBuffer()); let out = ""; for (let i = 0; i < buf.length; i += 8192) out += String.fromCharCode(...buf.subarray(i, i + 8192));
   return btoa(out).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
 async function unpack(str) { // a link can hold a "zip bomb": stop reading past 20 MB so the tab cannot be frozen
-  const rd = new Blob([unb64u(str)]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader(), parts = []; let n = 0;
+  const rd = new Blob([unb64u(str)]).stream().pipeThrough(rawStream("d")).getReader(), parts = []; let n = 0;
   for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > 20e6) { rd.cancel(); throw new Error("This link holds more than 20 MB of data; it was not opened."); } parts.push(value); }
   return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer())); }
 
 $("share").onclick = async () => {
-  const link = location.href.split("#")[0] + "#d=" + await pack(getState());
+  let link; try { link = location.href.split("#")[0] + "#d=" + await pack(getState()); }
+  catch (e) { $("sharebox").classList.remove("hidden"); $("sharebox").innerHTML = `<span class="warn">Could not make a link: ${esc(e.message)}.</span>`; return; }
   let copied = false; try { await navigator.clipboard.writeText(link); copied = true; } catch (e) { /* clipboard blocked: show the link instead */ }
   $("sharebox").classList.remove("hidden");
   $("sharebox").innerHTML = `<b>${copied ? "Link copied." : "Copy this link:"}</b> Anyone who opens it sees this exact analysis: data, settings and graph. No account needed.
-    <br><span class="warn">The link contains your data. Share it only with people who may see the data.</span> (${(link.length / 1024).toFixed(1)} KB${link.length > 8000 ? "; long links can break in some chat apps, so use Save project for big data sets" : ""})
+    <br><span class="warn">The link contains your data, and anywhere you paste it (email, chat, browser history) keeps a copy. Share it only with people who may see the data; never put patient or confidential data in a link (use Save project instead).</span> (${(link.length / 1024).toFixed(1)} KB${link.length > 8000 ? "; long links can break in some chat apps, so use Save project for big data sets" : ""})
     <textarea readonly style="height:60px;margin-top:6px">${esc(link)}</textarea>`;
 };
 $("save").onclick = () => download("analysis.figrigor.json", new Blob([JSON.stringify(getState(), null, 1)], { type: "application/json" }));
@@ -134,4 +138,5 @@ $("tabMany").onclick = () => setMode("many");
 $("mrun").onclick = runMany; ["mtest", "mcorr", "mref"].forEach(id => $(id).onchange = runMany);
 $("mexample").onclick = () => { $("mdata").value = MANY_EXAMPLE; runMany(); };
 $("mdata").value = MANY_EXAMPLE;
-if (location.hash.startsWith("#d=")) unpack(location.hash.slice(3)).then(setState).catch(e => { $("result").innerHTML = `<p class="warn">This share link is damaged or incomplete (${esc(e.message)}).</p>`; });
+// after opening a share link, remove the data from the address bar, so it does not stay in this page's history entry
+if (location.hash.startsWith("#d=")) unpack(location.hash.slice(3)).then(s => { history.replaceState(null, "", location.pathname + location.search); setState(s); }).catch(e => { $("result").innerHTML = `<p class="warn">This share link is damaged or incomplete (${esc(e.message)}).</p>`; });

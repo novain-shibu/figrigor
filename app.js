@@ -40,6 +40,10 @@ const BELOW = /^(nd|n\.d\.?|n\/d|bdl|bld|bql|blq|lod|loq|bloq|<\s*(lod|loq|lloq|
 const ABOVE = /^(>\s*[-+]?\d[\d.,]*(e[-+]?\d+)?|>\s*uloq|uloq|over|overflow|above (range|detection|the limit|uloq)|tntc|too numerous( to count)?|saturated|sat)$/i;
 const SUMMARY = /^(mean|means|average|avg|sd|s\.d\.|stdev|st\.?\s*dev\.?|std\.?\s*dev\.?|std|sem|s\.e\.m\.|se|s\.e\.|n|count|median|cv|%\s*cv|cv\s*%|sum|total|min|max|minimum|maximum|range|variance|var|geomean|geometric mean)\s*:?$/i;
 const UNITISH = /^[\(\[].*[\)\]]$|^[µμunpmkd]?(m|M|g|L|l|mol|s|h|min|%|°C|U|IU|Da|cells|AU|RFU|RLU|OD)(\s*\/\s*[µμunpmkd]?[a-zA-Z]+)?$/;
+// Cells outside the assay's range ("ND", "<LOD", "OVER") cannot simply be dropped: that biases the result, and "ND" can
+// mean "not detected" or "not determined". The app stops and asks; the user may leave them out knowingly, per data set.
+const LIMIT_OK = new Set(), LIMIT_MARK = "outside the measurable range";
+let LIMIT_ALL = false; // the messy-spreadsheet check turns this on to test the leave-out path
 const PM = /\d\s*(±|\+\/-|\+-)\s*\d/;
 // ---------- cleaning a pasted or opened table (shared by every tab) ----------
 // Real lab sheets carry titles, notes, units, summary rows and "ND" cells. Each step below changes only what is
@@ -49,7 +53,10 @@ function cleanGrid(text, limits = "blank") {
   const lines = text.replace(/\r/g, "").split("\n").filter(l => l.trim() !== "");
   const notes = [], warns = [];
   if (!lines.length) return { rows: [], notes, warns, width: 0 };
+  // very large tables would freeze the page (every value is drawn as a point): stop with a clear message instead
+  if (lines.length > 20000) return { error: `This table has ${lines.length.toLocaleString("en")} rows; figrigor handles up to 20,000. For bigger data (e.g. whole-transcriptome tables), filter to the rows you need first, or use R.` };
   const sep = detectSep(lines); let cells = lines.map(l => splitLine(l, sep));
+  if (cells.reduce((s, r) => s + r.length, 0) > 200000) return { error: `This table has more than 200,000 cells; figrigor handles up to 200,000. Filter to the rows and columns you need first, or use R.` };
   const width = Math.max(...cells.map(r => r.length));
   cells = cells.map(r => Array.from({ length: width }, (_, k) => String(r[k] ?? "").trim()));
   const filled = r => r.filter(c => c !== "").length, isNum = c => c !== "" && typeof toNumber(c) === "number";
@@ -90,7 +97,14 @@ function cleanGrid(text, limits = "blank") {
       notes.push(`Concentrations in ${col} were written in ${kinds.map(q).join(", ")}; all were converted to ${q(to)}.`);
     }
   }
-  // values outside the assay's range ("ND", "<LOD", "OVER"): left out, and said, because leaving them out biases the result
+  // values outside the assay's range ("ND", "<LOD", "OVER"): stop and ask, unless the user chose to leave them out for this data
+  { let lo = 0, hi = 0; const words = new Set();
+    for (let r = 1; r < cells.length; r++) for (let c = 0; c < width; c++) { const v = cells[r][c];
+      if (BELOW.test(v)) { lo++; words.add(v); } else if (ABOVE.test(v)) { hi++; words.add(v); } }
+    if ((lo || hi) && !LIMIT_ALL && !LIMIT_OK.has(text)) { (cleanGrid.refused = cleanGrid.refused || new Set()).add(text);
+      return { error: `${lo + hi} cell(s) are ${LIMIT_MARK} (${[...words].slice(0, 4).map(q).join(", ")}): ${lo ? lo + " below the detection limit" : ""}${lo && hi ? ", " : ""}${hi ? hi + " above the measurable range" : ""}. ` +
+        `Leaving them out would make results look ${lo && !hi ? "higher and less variable" : hi && !lo ? "lower" : "different"} than they are, so figrigor does not do it silently. ` +
+        `Either replace them with a number you choose (for example the detection limit, or half of it) and say so in your methods, or press the button below to leave them out and report that you did.` }; } }
   if (limits === "blank") {
     let lo = 0, hi = 0; const words = new Set();
     for (let r = 1; r < cells.length; r++) for (let c = 0; c < width; c++) { const v = cells[r][c];

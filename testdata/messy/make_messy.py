@@ -11,7 +11,7 @@ def col(j):
     while j: j, r = divmod(j - 1, 26); s = chr(65 + r) + s
     return s
 
-def write(path, grid, merges=(), dates=(), formulas=None, errors=(), start=(0, 0)):
+def write(path, grid, merges=(), dates=(), formulas=None, errors=(), start=(0, 0), hidden_rows=(), hidden_cols=()):
     """grid: list of rows; cells are None, str, int/float. dates: set of (r, c) holding Excel serials with a date style.
     formulas: {(r, c): formula} (the grid value is the cached result). errors: {(r, c): '#DIV/0!'} written as error cells."""
     formulas = formulas or {}; errors = dict(errors) if isinstance(errors, dict) else {}
@@ -26,10 +26,13 @@ def write(path, grid, merges=(), dates=(), formulas=None, errors=(), start=(0, 0
             ref = f"{col(j + c0)}{i + r0 + 1}"; f = formulas.get((i, j))
             fx = f"<f>{escape(f)}</f>" if f else ""
             if (i, j) in errors: cells.append(f'<c r="{ref}" t="e">{fx}<v>{escape(errors[(i, j)])}</v></c>'); continue
-            if v is None: continue
+            if v is None:
+                if f: cells.append(f'<c r="{ref}">{fx}</c>')  # formula saved without its result
+                continue
             if isinstance(v, str): cells.append(f'<c r="{ref}" t="s">{fx}<v>{sidx(v)}</v></c>')
             else: cells.append(f'<c r="{ref}"{" s=\"1\"" if (i, j) in dates else ""}>{fx}<v>{repr(float(v)) if isinstance(v, float) else v}</v></c>')
-        if cells: rows_xml.append(f'<row r="{i + r0 + 1}">{"".join(cells)}</row>')
+        if cells: rows_xml.append(f'<row r="{i + r0 + 1}"{" hidden=\"1\"" if i in hidden_rows else ""}>{"".join(cells)}</row>')
+    cols_xml = "<cols>" + "".join(f'<col min="{j + c0 + 1}" max="{j + c0 + 1}" width="0" hidden="1"/>' for j in hidden_cols) + "</cols>" if hidden_cols else ""
     mx = f'<mergeCells count="{len(merges)}">' + "".join(f'<mergeCell ref="{m}"/>' for m in merges) + "</mergeCells>" if merges else ""
     parts = {
         "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
@@ -39,7 +42,7 @@ def write(path, grid, merges=(), dates=(), formulas=None, errors=(), start=(0, 0
         # style 1 = built-in number format 14 (a short date), as Excel writes for dates
         "xl/styles.xml": f'<?xml version="1.0" encoding="UTF-8"?><styleSheet {NS}><fonts count="1"><font><sz val="11"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" xfId="0"/><xf numFmtId="14" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>',
         "xl/sharedStrings.xml": f'<?xml version="1.0" encoding="UTF-8"?><sst {NS} count="{len(strings)}" uniqueCount="{len(strings)}">' + "".join(f'<si><t xml:space="preserve">{escape(s)}</t></si>' for s in strings) + "</sst>",
-        "xl/worksheets/sheet1.xml": f'<?xml version="1.0" encoding="UTF-8"?><worksheet {NS}><sheetData>{"".join(rows_xml)}</sheetData>{mx}</worksheet>',
+        "xl/worksheets/sheet1.xml": f'<?xml version="1.0" encoding="UTF-8"?><worksheet {NS}>{cols_xml}<sheetData>{"".join(rows_xml)}</sheetData>{mx}</worksheet>',
     }
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for n, t in parts.items(): z.writestr(n, t)
@@ -162,6 +165,19 @@ tabcase("super", "Title line and the unit typed after every value", "cell sizes 
 
 tabcase("xy", "Mean ± SD typed instead of the raw values", "summary pasted from a paper",
         [["Dose", "Response"], [1, "4.1 ± 0.3"], [2, "5.0 ± 0.4"], [3, "6.2 ± 0.2"]], [["Dose", "Response"]], {"error": "±"})
+
+# hidden rows / columns and formulas saved without results (2026-12-06, from an outside review)
+case("A hidden row holding an excluded sample", "biologists hide excluded samples instead of deleting them",
+     [["Control", "Drug"], *body[:3], [9.9, 1.0], *body[3:]],
+     {"groups": {"Control": C[:3] + [9.9] + C[3:], "Drug": D[:3] + [1.0] + D[3:]}, "warn": "hidden", "click": "xldrophid", "groups_after": both["groups"]},
+     hidden_rows=(4,))
+case("A hidden column", "a column hidden to tidy the view",
+     [["Control", "Excluded", "Drug"], *[[c, 0.5, d] for c, d in zip(C, D)]],
+     {"groups": {"Control": C, "Excluded": [0.5] * 6, "Drug": D}, "warn": "hidden", "click": "xldrophid", "groups_after": both["groups"]},
+     hidden_cols=(1,))
+case("A formula saved without its result", "files written by scripts or some web apps do not calculate formulas",
+     [["Control", "Drug"], *body[:5], [C[5], None]],
+     {"groups": {"Control": C, "Drug": D[:5]}, "warn": "without their results"}, formulas={(6, 1): "AVERAGE(B2:B6)"})
 
 json.dump({"_note": "Made-up numbers; each case copies one common lab-spreadsheet habit. 'groups' = what a careful person expects the app to analyse; 'note'/'warn' = a word the app should show; 'quiet' = words it must not show (nothing to clean); 'error' = the app should refuse and say why.",
            "cases": cases}, open(os.path.join(HERE, "messy_cases.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

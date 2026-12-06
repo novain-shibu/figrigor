@@ -130,12 +130,22 @@ function trimGrid(rows) { // drop empty leading/trailing columns and empty rows
   while (b > a && rows.every(r => (r[b] ?? "") === "")) b--;
   return rows.map(r => Array.from({ length: b - a + 1 }, (_, k) => r[a + k] ?? ""));
 }
-function putSheet(i) {
+const colName = k => { let s = ""; for (k++; k > 0; k = Math.floor((k - 1) / 26)) s = String.fromCharCode(65 + (k - 1) % 26) + s; return s; };
+const listOf = (a, f) => a.slice(0, 6).map(f).join(", ") + (a.length > 6 ? ` and ${a.length - 6} more` : "");
+function putSheet(i, dropHidden = false) {
   const sh = xlBook.sheets[i], box = DATA_BOX[mode]; if (!box) return;
-  $(box).value = XLSX.toTSV(trimGrid(sh.rows));
+  const hr = sh.hiddenRows || [], hc = sh.hiddenCols || [], nHid = hr.length + hc.length;
+  const grid = dropHidden ? sh.rows.filter((r, k) => !hr.includes(k)).map(r => r.filter((x, k) => !hc.includes(k))) : sh.rows;
+  $(box).value = XLSX.toTSV(trimGrid(grid));
+  const hidMsg = !nHid ? "" : dropHidden
+    ? ` <span class="warn">The hidden ${hr.length ? "row(s) " + listOf(hr, k => k + 1) : ""}${hr.length && hc.length ? " and " : ""}${hc.length ? "column(s) " + listOf(hc, colName) : ""} were left out, as you chose.</span> <button id="xlkeephid">Read them again</button>`
+    : ` <span class="warn">This sheet has hidden or filtered-out ${hr.length ? "row(s) " + listOf(hr, k => k + 1) : ""}${hr.length && hc.length ? " and " : ""}${hc.length ? "column(s) " + listOf(hc, colName) : ""}; they WERE read, as Excel's own formulas do. If they hold excluded samples, leave them out:</span> <button id="xldrophid">Leave hidden ${hr.length ? "rows" : "columns"} out</button>`;
   $("xlinfo").innerHTML = `Opened <b>${esc(xlBook.file)}</b>, sheet “${esc(sh.name)}” (read on this computer; nothing uploaded).` + (sh.errors ? ` ${sh.errors} Excel error cell(s) (#DIV/0! etc.) were left empty.` : "") +
+    (sh.noValue ? ` <span class="warn">${sh.noValue} formula cell(s) were saved without their results (the program that saved this file did not calculate them), so they are empty here. Open the file in Excel or LibreOffice, save it, and open it again.</span>` : "") + hidMsg +
     (xlBook.sheets.length > 1 ? ` <select id="xlsheet">${xlBook.sheets.map((s, k) => `<option value="${k}"${k === i ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select>` : "");
   if ($("xlsheet")) $("xlsheet").onchange = e => putSheet(+e.target.value);
+  if ($("xldrophid")) $("xldrophid").onclick = () => putSheet(i, true);
+  if ($("xlkeephid")) $("xlkeephid").onclick = () => putSheet(i, false);
   MODES[mode][2]();
 }
 async function openDataFile(file) {
@@ -175,8 +185,8 @@ $("tfdata").value = TWO_EXAMPLE; $("tfnameA").value = "Treatment";
 
 // ?check=real runs the published-dataset check (realcheck.js) inside the real app
 if (/[?&]check=real\b/.test(location.search)) { const s = document.createElement("script"); s.src = "realcheck.js?v=27"; s.onload = () => realCheck(); document.body.appendChild(s); }
-if (/[?&]check=messy\b/.test(location.search)) { const s = document.createElement("script"); s.src = "messycheck.js?v=49"; s.onload = () => messyCheck(); document.body.appendChild(s); }
-if (/[?&]check=security\b/.test(location.search)) { const s = document.createElement("script"); s.src = "securitycheck.js?v=49"; s.onload = () => securityCheck(); document.body.appendChild(s); }
+if (/[?&]check=messy\b/.test(location.search)) { const s = document.createElement("script"); s.src = "messycheck.js?v=52"; s.onload = () => messyCheck(); document.body.appendChild(s); }
+if (/[?&]check=security\b/.test(location.search)) { const s = document.createElement("script"); s.src = "securitycheck.js?v=52"; s.onload = () => securityCheck(); document.body.appendChild(s); }
 
 // ---------- "Help me choose the test": three plain questions -> a test, with the reason in words ----------
 function guideAdvice() {

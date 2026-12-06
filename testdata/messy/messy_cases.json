@@ -560,6 +560,125 @@
    "habit": "summary pasted from a paper",
    "clean": "Dose\tResponse",
    "error": "±"
+  },
+  {
+   "file": "m30.xlsx",
+   "name": "A hidden row holding an excluded sample",
+   "habit": "biologists hide excluded samples instead of deleting them",
+   "groups": {
+    "Control": [
+     4.1,
+     3.8,
+     4.5,
+     9.9,
+     4.0,
+     3.6,
+     4.3
+    ],
+    "Drug": [
+     5.9,
+     6.4,
+     5.5,
+     1.0,
+     6.1,
+     6.8,
+     5.7
+    ]
+   },
+   "warn": "hidden",
+   "click": "xldrophid",
+   "groups_after": {
+    "Control": [
+     4.1,
+     3.8,
+     4.5,
+     4.0,
+     3.6,
+     4.3
+    ],
+    "Drug": [
+     5.9,
+     6.4,
+     5.5,
+     6.1,
+     6.8,
+     5.7
+    ]
+   }
+  },
+  {
+   "file": "m31.xlsx",
+   "name": "A hidden column",
+   "habit": "a column hidden to tidy the view",
+   "groups": {
+    "Control": [
+     4.1,
+     3.8,
+     4.5,
+     4.0,
+     3.6,
+     4.3
+    ],
+    "Excluded": [
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5,
+     0.5
+    ],
+    "Drug": [
+     5.9,
+     6.4,
+     5.5,
+     6.1,
+     6.8,
+     5.7
+    ]
+   },
+   "warn": "hidden",
+   "click": "xldrophid",
+   "groups_after": {
+    "Control": [
+     4.1,
+     3.8,
+     4.5,
+     4.0,
+     3.6,
+     4.3
+    ],
+    "Drug": [
+     5.9,
+     6.4,
+     5.5,
+     6.1,
+     6.8,
+     5.7
+    ]
+   }
+  },
+  {
+   "file": "m32.xlsx",
+   "name": "A formula saved without its result",
+   "habit": "files written by scripts or some web apps do not calculate formulas",
+   "groups": {
+    "Control": [
+     4.1,
+     3.8,
+     4.5,
+     4.0,
+     3.6,
+     4.3
+    ],
+    "Drug": [
+     5.9,
+     6.4,
+     5.5,
+     6.1,
+     6.8
+    ]
+   },
+   "warn": "without their results"
   }
  ]
 }

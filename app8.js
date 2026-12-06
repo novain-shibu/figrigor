@@ -159,9 +159,13 @@ function transformGroups(text, op, control, n) {
 // ---------- copy any results table to Excel / Word ----------
 (function () {
   const res = $("result"); if (!res) return;
-  const tsv = t => [...t.rows].map(r => [...r.cells].map(c => c.innerText.replace(/\s+/g, " ").trim()).join("\t")).join("\n");
+  // a group name from someone else's link could start with "=" and run as a formula when pasted into a spreadsheet:
+  // such text gets a leading apostrophe, which spreadsheets read as "this is text" (numbers like -1.5 are left alone)
+  const safe = x => /^[=@\t\r]/.test(x) || (/^[+\-]/.test(x) && /[=(!|]/.test(x)) ? "'" + x : x;
+  const tsv = t => [...t.rows].map(r => [...r.cells].map(c => safe(c.innerText.replace(/\s+/g, " ").trim())).join("\t")).join("\n");
   async function copyTable(t, btn) {
-    const text = tsv(t), html = `<table border="1" style="border-collapse:collapse">${t.innerHTML}</table>`;
+    const tc = t.cloneNode(true); tc.querySelectorAll("td, th").forEach(c => { const x = c.textContent.trim(), y = safe(x); if (y !== x) c.textContent = y; });
+    const text = tsv(t), html = `<table border="1" style="border-collapse:collapse">${tc.innerHTML}</table>`;
     try {
       if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]);
       else await navigator.clipboard.writeText(text);
@@ -177,4 +181,16 @@ function transformGroups(text, op, control, n) {
     b.onclick = () => copyTable(t, b); t.parentNode.insertBefore(b, t);
   });
   new MutationObserver(add).observe(res, { childList: true, subtree: true });
+})();
+
+// ---------- "leave the out-of-range cells out" button under that refusal ----------
+(function () {
+  const res = $("result"); if (!res) return;
+  new MutationObserver(() => {
+    const w = [...res.querySelectorAll("p.warn")].find(p => p.textContent.includes(LIMIT_MARK) && !p.querySelector("button"));
+    if (!w) return;
+    const b = document.createElement("button"); b.textContent = "Leave them out and analyse"; b.style.marginLeft = "8px";
+    b.onclick = () => { (cleanGrid.refused || []).forEach(t => LIMIT_OK.add(t)); cleanGrid.refused = new Set(); MODES[mode][2](); };
+    w.appendChild(document.createElement("br")); w.appendChild(b);
+  }).observe(res, { childList: true, subtree: true });
 })();

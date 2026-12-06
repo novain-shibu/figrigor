@@ -16,6 +16,10 @@ async function messyCheck() {
     if (c.clean !== undefined && !c.error) { reset(tab); $(DATA_BOX[tab]).value = c.clean; MODES[tab][2](); await wait(0); clean = answer(); if (!clean) miss.push("the clean copy gave no result"); }
     reset(tab);
     if (c.text) { $(DATA_BOX[tab]).value = c.text; MODES[tab][2](); await wait(0); } else await openFile(c.file);
+    // cells outside the measurable range must stop the analysis until the user presses "Leave them out", as a user would
+    const stop = [...$("result").querySelectorAll("p.warn")].find(p => p.textContent.includes(LIMIT_MARK)), stopped = !!(stop && stop.querySelector("button"));
+    if (stopped) { stop.querySelector("button").click(); await wait(0); }
+    if (!c.error && stopped !== /detection|measurable range/i.test([c.warn, c.also, c.note].join(" "))) miss.push(stopped ? "stopped for out-of-range cells when it should not" : "did not stop for the out-of-range cells");
     const parsedTxt = $(PARSED[tab]) ? $(PARSED[tab]).innerText : "";
     const shown = ($("result").innerText + " " + ($("xlinfo").classList.contains("hidden") ? "" : $("xlinfo").innerText) + " " + parsedTxt).toLowerCase();
     if (c.error) { if (!shown.includes(c.error.toLowerCase()) || $("chart").innerHTML.includes("<rect") || parsedTxt.trim()) miss.push(`should refuse, mentioning “${c.error}”`); }
@@ -28,6 +32,12 @@ async function messyCheck() {
       } else if (answer() !== clean) miss.push("result differs from the clean copy: " + answer().slice(0, 160).replace(/\s+/g, " "));
       for (const w of c.quiet || []) if (shown.includes(w.toLowerCase())) miss.push(`should not mention “${w}”`);
       for (const w of [c.note, c.warn, c.also].filter(Boolean)) if (!shown.includes(w.toLowerCase())) miss.push(`no note mentioning “${w}”`);
+      if (c.click) { // e.g. "Leave hidden rows out": press it as a user would, then the groups must match groups_after
+        const b = $(c.click); if (!b) miss.push(`no “${c.click}” button`);
+        else { b.click(); await wait(0); const got2 = Object.fromEntries((parse($("data").value).groups || []).map(g => [g.name, g.values]));
+          for (const [n, v] of Object.entries(c.groups_after)) if (!got2[n] || !same(got2[n], v)) miss.push(`after “${b.textContent}”: ${n} = ${(got2[n] || []).join(", ")}`);
+          for (const n of Object.keys(got2)) if (!c.groups_after[n]) miss.push(`after “${b.textContent}”: extra group “${n}”`); }
+      }
     }
     rows.push({ file: c.file || "pasted text", tab, name: c.name, missing: miss });
   }
