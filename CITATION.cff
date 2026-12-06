@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use figrigor in your research, please cite it as below."
+title: "figrigor: free graphs and statistics for lab data, checked against R"
+type: software
+authors:
+  - family-names: Shibu
+    given-names: Novain
+    orcid: "https://orcid.org/0009-0001-5143-6088"
+version: 0.9.0
+date-released: 2026-12-06
+license: GPL-3.0-or-later
+repository-code: "https://github.com/novain-shibu/figrigor"
+url: "https://novain-shibu.github.io/figrigor/"
+keywords:
+  - statistics
+  - graphs
+  - laboratory data
+  - dose-response
+  - survival analysis
+  - reproducibility

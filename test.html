@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><title>Engine check against reference values</title>
+<style>body{font:14px system-ui,sans-serif;margin:24px;max-width:900px}td,th{padding:2px 8px;text-align:left}.bad{color:#b00020}.ok{color:#0a6b2d}</style>
+</head>
+<body>
+<h1>Engine check</h1>
+<p id="summary">running...</p>
+<table id="t"><thead><tr><th>suite</th><th>cases</th><th>checks</th><th>failed</th><th>worst rel. error</th></tr></thead><tbody></tbody></table>
+<pre id="fails"></pre>
+<script src="stats.js?v=49"></script>
+<script src="xlsx.js?v=49"></script>
+<script>
+const TOL = 1e-6;
+function rel(a, b) { const d = Math.abs(a - b), s = Math.max(Math.abs(a), Math.abs(b)); return s < 1e-300 ? d : d / s; }
+function isNaNlike(v) { return v === "NaN" || (typeof v === "number" && isNaN(v)); }
+function close(a, b, absTol) { if (isNaNlike(b)) return isNaNlike(a); return Math.abs(a - b) <= (absTol || 0) || rel(a, b) <= TOL; }
+async function run() {
+  const C = await (await fetch("cases.json")).json();
+  const rows = [], fails = [];
+  function suite(name, list, fn) {
+    let checks = 0, failed = 0, worst = 0;
+    list.forEach((c, i) => {
+      let pairs; try { pairs = fn(c); } catch (e) { failed++; fails.push(`${name}#${i}: threw ${e.message}`); return; }
+      for (const [label, got, want, absTol] of pairs) {
+        checks++; const r = isNaNlike(want) ? 0 : rel(got, want); if (!(absTol && Math.abs(got - want) <= absTol)) worst = Math.max(worst, r);
+        if (!close(got, want, absTol)) { failed++; fails.push(`${name}#${i} ${label}: got ${got} want ${want} (rel ${r.toExponential(2)})`); }
+      }
+    });
+    rows.push([name, list.length, checks, failed, worst.toExponential(2)]);
+  }
+  suite("distributions", C.dist, d => d.kind === "t2" ? [["p", Stats.tTwoSided(d.t, d.df), d.p]]
+    : d.kind === "F" ? [["p", Stats.fUpper(d.f, d.d1, d.d2), d.p]] : [["q", Stats.tQuantile(d.pr, d.df), d.q]]);
+  suite("describe", C.describe, d => { const r = Stats.describe(d.a);
+    return [["mean", r.mean, d.mean], ["sd", r.sd, d.sd], ["sem", r.sem, d.sem], ["median", r.median, d.median], ["ci.lo", r.ci95[0], d.ci95[0]], ["ci.hi", r.ci95[1], d.ci95[1]]]; });
+  const tt = (fn) => d => { const r = fn(d.a, d.b);
+    return [["t", r.t, d.t], ["p", r.p, d.p], ["df", r.df, d.df], ["diff", r.diff, d.diff, 1e-9], ["ci.lo", r.ci95[0], d.ci95[0], 1e-9], ["ci.hi", r.ci95[1], d.ci95[1], 1e-9]]; };
+  suite("unpaired t", C.student, tt(Stats.tTestStudent));
+  suite("Welch t", C.welch, tt(Stats.tTestWelch));
+  suite("paired t", C.paired, tt(Stats.tTestPaired));
+  suite("one-way ANOVA", C.anova, d => { const r = Stats.anovaOneWay(d.groups); return [["F", r.F, d.F], ["p", r.p, d.p]]; });
+  suite("4PL fit", C.fit4pl, d => { const r = Stats.fit4pl(d.x, d.y), k = ["bottom", "top", "logEC50", "hill"];
+    return [["ssr", r.ssr, d.ssr]].concat(k.map((n, j) => [n, r[n], d.params[j]]), k.map((n, j) => [n + "_se", r[n + "_se"], d.se[j]])); });
+  if (C.pnorm) suite("normal CDF", C.pnorm, d => [["p", Stats.pnorm(d.x), d.p]]);
+  if (C.ptukey) suite("ptukey vs scipy (df <= 25000)", C.ptukey.filter(d => d.df <= 25000), d => [["p", Stats.ptukey(d.q, d.k, d.df), d.p_scipy]]);
+  if (C.tukey) suite("Tukey HSD vs scipy", C.tukey, d => { const r = Stats.tukeyHSD(d.groups);
+    return r.pairs.flatMap((g, n) => [["diff", g.diff, d.pairs[n].diff, 1e-9], ["p", g.p, d.pairs[n].p, 1e-9], ["lwr", g.lwr, d.pairs[n].lwr, 1e-9], ["upr", g.upr, d.pairs[n].upr, 1e-9]]); });
+  if (C.kw) suite("Kruskal-Wallis vs scipy", C.kw, d => { const r = Stats.kruskalWallis(d.groups); return [["H", r.H, d.H], ["p", r.p, d.p]]; });
+  if (C.normal) suite("D'Agostino-Pearson vs scipy", C.normal, d => { const r = Stats.normalityDP(d.a); return [["K2", r.K2, d.K2], ["p", r.p, d.p]]; });
+  if (C.dunn) suite("Dunn (Bonferroni) vs scikit-posthocs", C.dunn, d => { const r = Stats.dunn(d.groups);
+    return r.pairs.map(p => ["p " + p.i + "-" + p.j, p.p, d.p[p.i][p.j - p.i - 1]]); });
+  if (C.real) {
+    const D = C.real.data, Rr = C.real.res;
+    suite("REAL: quartiles (R type 6)", C.real.qin.map((v, i) => [v, C.real.q6[i]]), ([v, q]) =>
+      [["q1", Stats.quantile6(v, 0.25), q[0]], ["median", Stats.quantile6(v, 0.5), q[1]], ["q3", Stats.quantile6(v, 0.75), q[2]]]);
+    suite("REAL: sleep (Student 1908) paired", [0], () => { const t = Stats.tTestPaired(D.sleep.b, D.sleep.a), w = Stats.wilcoxonSigned(D.sleep.b, D.sleep.a);
+      return [["t", t.t, Rr.sleep_t[0]], ["p t", t.p, Rr.sleep_t[1]], ["V", w.V, Rr.sleep_w[0]], ["p Wilcoxon", w.p, Rr.sleep_w[1]]]; });
+    suite("REAL: ToothGrowth OJ vs VC", [0], () => { const t = Stats.tTestWelch(D.ToothGrowth.a, D.ToothGrowth.b), m = Stats.mannWhitney(D.ToothGrowth.a, D.ToothGrowth.b);
+      return [["t", t.t, Rr.tooth_welch[0]], ["p", t.p, Rr.tooth_welch[1]], ["df", t.df, Rr.tooth_welch[2]], ["W", m.U, Rr.tooth_mw[0]], ["p MW", m.p, Rr.tooth_mw[1]]]; });
+    suite("REAL: PlantGrowth / InsectSprays / chickwts", ["PlantGrowth", "InsectSprays", "chickwts"], nm => {
+      const g = D[nm], a = Stats.anovaOneWay(g), k = Stats.kruskalWallis(g), t = Stats.tukeyHSD(g), x = Rr[nm];
+      return [[nm + " F", a.F, x.F], [nm + " pF", a.p, x.pF], [nm + " H", k.H, x.H], [nm + " pH", k.p, x.pH]]
+        .concat(t.pairs.map((p, n) => [nm + " Tukey p" + n, p.p, x.tukey_p[n], 1e-9]))
+        .concat(C.dunn_real ? Stats.dunn(g).pairs.map(p => [nm + " Dunn " + p.i + "-" + p.j, p.p, C.dunn_real[nm][p.i][p.j - p.i - 1]]) : []); });
+  }
+  if (C.R) {
+    const R = C.R;
+    if (R.mw) suite("R: Mann-Whitney", C.mw.map((d, i) => [d, R.mw[i]]), ([d, r]) => { const g = Stats.mannWhitney(d.a, d.b); return [["W", g.U, r[0]], ["p", g.p, r[1]]]; });
+    if (R.sr) suite("R: Wilcoxon signed rank", C.sr.map((d, i) => [d, R.sr[i]]), ([d, r]) => { const g = Stats.wilcoxonSigned(d.a, d.b); return [["V", g.V, r[0]], ["p", g.p, r[1]]]; });
+    if (R.kw) suite("R: Kruskal-Wallis", C.kw.map((d, i) => [d, R.kw[i]]), ([d, r]) => { const g = Stats.kruskalWallis(d.groups); return [["H", g.H, r[0]], ["p", g.p, r[1]]]; });
+    if (R.pnorm) suite("R: normal CDF", C.pnorm.map((d, i) => [d, R.pnorm[i]]), ([d, r]) => [["p", Stats.pnorm(d.x), r]]);
+    if (R.ptukey) suite("R: ptukey / qtukey", C.ptukey.map((d, i) => [d, R.ptukey[i]]), ([d, r]) => [["p", Stats.ptukey(d.q, d.k, d.df), r[0]], ["q95", Stats.qtukey(0.95, d.k, d.df), r[1]]]);
+    if (R.tukey) suite("R: Tukey HSD", C.tukey.map((d, i) => [d, R.tukey[i]]), ([d, r]) => { const g = Stats.tukeyHSD(d.groups);
+      // R's qtukey stops iterating at eps = 1e-4 (qtukey.c), so R's CI bounds carry that error; judge bounds relative to CI width
+      return g.pairs.flatMap((x, n) => { const w = 1e-6 * Math.abs(x.upr - x.lwr);
+        return [["diff", x.diff, r[0][n], 1e-9], ["lwr", x.lwr, r[1][n], w], ["upr", x.upr, r[2][n], w], ["p", x.p, r[3][n], 1e-9]]; }); });
+    suite("R: unpaired t", C.student.map((d, i) => [d, R.student[i]]), ([d, r]) => { const g = Stats.tTestStudent(d.a, d.b); return [["t", g.t, r[0]], ["p", g.p, r[1]]]; });
+    suite("R: Welch t", C.welch.map((d, i) => [d, R.welch[i]]), ([d, r]) => { const g = Stats.tTestWelch(d.a, d.b); return [["t", g.t, r[0]], ["p", g.p, r[1]], ["df", g.df, r[2]]]; });
+    suite("R: paired t", C.paired.map((d, i) => [d, R.paired[i]]), ([d, r]) => { const g = Stats.tTestPaired(d.a, d.b); return [["t", g.t, r[0]], ["p", g.p, r[1]]]; });
+    suite("R: ANOVA", C.anova.map((d, i) => [d, R.anova[i]]), ([d, r]) => { const g = Stats.anovaOneWay(d.groups); return [["F", g.F, r[0]], ["p", g.p, r[1]]]; });
+    suite("R: 4PL (nls)", C.fit4pl.map((d, i) => [d, R.fit4pl[i]]).filter(([d, r]) => Array.isArray(r)), ([d, r]) => {
+      const g = Stats.fit4pl(d.x, d.y), k = ["bottom", "top", "logEC50", "hill"];
+      return k.map((n, j) => [n, g[n], r[j], 1e-7]).concat(k.map((n, j) => [n + "_se", g[n + "_se"], r[4 + j], 1e-7])); });
+  }
+  // ---- batch 2: regression, correlation, contingency, survival (cases2.json, made by reference/b2_regression_tables_survival)
+  let C2 = null; try { C2 = await (await fetch("cases2.json")).json(); } catch (e) { fails.push("cases2.json missing"); }
+  if (C2 && C2.R) {
+    const R2 = C2.R, pair = (a, b) => a.map((d, i) => [d, b[i]]);
+    suite("regression vs scipy", C2.reg, d => { const g = Stats.linReg(d.x, d.y), p = Stats.pearson(d.x, d.y), s = Stats.spearman(d.x, d.y), r = d.scipy;
+      return [["slope", g.slope, r[0], 1e-12], ["intercept", g.intercept, r[1], 1e-12], ["r2", g.r2, r[2]], ["p", g.p, r[3]], ["seSlope", g.seSlope, r[4]], ["seInt", g.seInt, r[5]],
+        ["r", p.r, r[6]], ["p r", p.p, r[7]], ["rho", s.rho, r[8]], ["p rho", s.p, r[9]]]; });
+    suite("R: lm + cor.test", pair(C2.reg, R2.reg), ([d, r]) => { const g = Stats.linReg(d.x, d.y), p = Stats.pearson(d.x, d.y), s = Stats.spearman(d.x, d.y);
+      const out = [["slope", g.slope, r.slope, 1e-12], ["int", g.intercept, r.int, 1e-12], ["seS", g.seSlope, r.seS], ["seI", g.seInt, r.seI], ["t", g.t, r.t], ["p", g.p, r.p],
+        ["r2", g.r2, r.r2], ["syx", g.syx, r.syx], ["sCI lo", g.slopeCI[0], r.sCI[0], 1e-12], ["sCI hi", g.slopeCI[1], r.sCI[1], 1e-12], ["iCI lo", g.intCI[0], r.iCI[0], 1e-12], ["iCI hi", g.intCI[1], r.iCI[1], 1e-12],
+        ["r", p.r, r.r], ["p r", p.p, r.pr, 1e-15], ["rho", s.rho, r.rho], ["p rho", s.p, r.prho, 1e-15]]; // P below 1e-15 shows as P < 0.0001; rho = 1 exactly gives P = 0, R gives rounding noise
+      if (r.rCI) out.push(["rCI lo", p.ci95[0], r.rCI[0], 1e-12], ["rCI hi", p.ci95[1], r.rCI[1], 1e-12]); return out; });
+    suite("contingency vs scipy", C2.tab, d => { const c = Stats.chiSquare(d.tab, false), out = [["X2", c.X2, d.scipy_chi[0]], ["p", c.p, d.scipy_chi[1]]];
+      if (d.scipy_fisher !== undefined) out.push(["Fisher p", Stats.fisher2x2(d.tab).p, d.scipy_fisher]); return out; });
+    suite("R: chisq.test + fisher.test", pair(C2.tab, R2.tab), ([d, r]) => { const c = Stats.chiSquare(d.tab, false), out = [["X2", c.X2, r.X2], ["df", c.df, r.df], ["p", c.p, r.p]];
+      if (r.pf !== undefined) { const y = Stats.chiSquare(d.tab, true); out.push(["X2 Yates", y.X2, r.X2y], ["p Yates", y.p, r.py], ["Fisher p", Stats.fisher2x2(d.tab).p, r.pf]); } return out; });
+    suite("R: survfit (Kaplan-Meier)", pair(C2.surv, R2.surv), ([d, r]) => { const k = Stats.kaplanMeier(d.time, d.event), out = [["steps", k.steps.length, [].concat(r.t).length]];
+      [].concat(r.t).forEach((t, i) => { const s = k.steps[i] || {}; out.push(["t" + i, s.t, t], ["S" + i, s.surv, [].concat(r.s)[i], 1e-12], ["se" + i, s.se, [].concat(r.se)[i], 1e-12]); });
+      if (r.med !== null && r.med !== "NA") out.push(["median", k.median, r.med]); return out; });
+    suite("R: survdiff (log-rank)", pair(C2.surv, R2.surv).filter(([d]) => d.k > 1), ([d, r]) => { const L = Stats.logRank(d.time, d.event, d.group);
+      const ord = r.lev.map(l => L.groups.indexOf(l.replace(/^g=/, "")));
+      return [["chisq", L.chisq, r.chisq], ["p", L.p, r.p]].concat(ord.flatMap((j, n) => [["O" + n, L.observed[j], r.obs[n]], ["E" + n, L.expected[j], r.exp[n], 1e-12]])); });
+  } else if (C2) fails.push("cases2.json has no R block: " + JSON.stringify(C2.meta).slice(0, 300));
+  // ---- batch 3: multiple-testing corrections vs R p.adjust (cases3.json, made by reference/b3_p_adjust)
+  let C3 = null; try { C3 = await (await fetch("cases3.json")).json(); } catch (e) { fails.push("cases3.json missing"); }
+  if (C3) {
+    suite("R: p.adjust BH (FDR)", C3.padj, d => { const q = Stats.pAdjustBH(d.p); return q.map((v, i) => ["q" + i, v, d.bh[i]]); });
+    suite("R: p.adjust Holm", C3.padj, d => { const q = Stats.pAdjustHolm(d.p); return q.map((v, i) => ["q" + i, v, d.holm[i]]); });
+  }
+  // ---- batch 4: power and sample size vs R (cases4.json, made by reference/b4_power)
+  let C4 = null; try { C4 = await (await fetch("cases4.json")).json(); } catch (e) { fails.push("cases4.json missing"); }
+  if (C4) {
+    suite("R: noncentral t upper tail", C4.pt, d => [["p", Stats.ptNoncentralUpper(d.t, d.df, d.ncp), d.p, 2e-9]]); // our numerical integration is accurate to about 1e-9 absolute
+    suite("R: noncentral F upper tail", C4.pf, d => [["p", Stats.pfNoncentralUpper(d.f, d.d1, d.d2, d.ncp), d.p, 2e-9]]); // R pnbeta stops at errmax 1e-9
+    suite("R: power.t.test", C4.tt, d => { const o = { delta: d.delta, sd: d.sd, alpha: d.alpha, type: d.type };
+      // n: we require n >= 2 (R's root can return n < 2, which is impossible) and solve to full precision; R's root stops near 1e-6,
+      // so n is judged by "power at our n = target" (exact) and agreement with R within 1e-5.
+      const n = Stats.sampleSizeT({ ...o, power: d.target }), nR = Math.max(2, d.n_for_power);
+      return [["power", Stats.powerT({ ...o, n: d.n }), d.power_at_n], ["n vs R (1e-5)", n, nR, 1e-5 * nR], ["power at n", n > 2 ? Stats.powerT({ ...o, n }) : d.target, d.target, 1e-9],
+        ["delta", Stats.detectableT({ n: d.n, power: d.target, sd: d.sd, alpha: d.alpha, type: d.type }), d.delta_for_power]]; });
+    suite("R: power.prop.test", C4.pp, d => [["power", Stats.powerProp(d), d.power_at_n], ["n", Stats.sampleSizeProp({ ...d, power: d.target }), d.n_for_power]]);
+    suite("R: power.anova.test", C4.pa, d => { const o = { groups: d.groups, betweenVar: d.between, withinVar: d.within };
+      // R's power.anova.test solves n with uniroot's default tol (~1.2e-4), so n is judged within 1e-4 and by exact power at our n
+      const n = Stats.sampleSizeAnova({ ...o, power: d.target });
+      return [["power", Stats.powerAnova({ ...o, n: d.n }), d.power_at_n], ["n vs R (1e-4)", n, d.n_for_power, 1e-4 * d.n_for_power], ["power at n", Stats.powerAnova({ ...o, n }), d.target, 1e-9]]; });
+  }
+  // ---- batch 5: two-way ANOVA vs R (cases5.json, made by reference/b5_two_way_anova_and_xlsx; Type III = drop1 with contr.sum) + .xlsx reader
+  let C5 = null; try { C5 = await (await fetch("cases5.json")).json(); } catch (e) { fails.push("cases5.json missing"); }
+  if (C5) {
+    const NAME = { A: "columns", B: "rows", "A:B": "interaction" };
+    suite("R: two-way ANOVA (Type III)", C5.twoway, d => { const r = Stats.twoWayAnova(d.A, d.B, d.y), out = [["resid SS", r.residual.ss, d.resid_ss, 1e-12 * r.sst], ["resid df", r.residual.df, d.resid_df]];
+      for (const t of d.terms) { const m = r.terms.find(x => x.name === NAME[t.term]); out.push([t.term + " SS", m.ss, t.ss, 1e-12 * r.sst], [t.term + " df", m.df, t.df], [t.term + " F", m.F, t.F], [t.term + " P", m.p, t.p, 1e-15]); }
+      if (r.terms.length !== d.terms.length) out.push(["term count", r.terms.length, d.terms.length]);
+      for (const w of ["rows", "cols"]) { const c = Stats.twoWayCompare(r, w);
+        if (c.comparisons.length !== d[w].length) out.push([w + " count", c.comparisons.length, d[w].length]);
+        d[w].forEach(e => { const m = c.comparisons.find(x => x.at === e.at && x.a === e.a && x.b === e.b);
+          if (!m) { out.push([w + " missing " + e.at, 0, 1]); return; }
+          out.push([w + " diff", m.diff, e.diff, 1e-12 * Math.sqrt(r.sst)], [w + " se", m.se, e.se], [w + " t", m.t, e.t, 1e-9], [w + " pRaw", m.pRaw, e.pRaw, 1e-15], [w + " p", m.p, e.p, 1e-15], [w + " lo", m.ci95[0], e.lo, 1e-12 * Math.sqrt(r.sst)], [w + " hi", m.ci95[1], e.hi, 1e-12 * Math.sqrt(r.sst)]); }); }
+      return out; });
+  }
+  let XE = null; try { XE = await (await fetch("testdata/xlsx_expect.json")).json(); } catch (e) { fails.push("testdata/xlsx_expect.json missing"); }
+  if (XE) {
+    const files = Object.keys(XE).filter(k => !k.startsWith("_")), got = {};
+    for (const f of files) { try { got[f] = await XLSX.read(await (await fetch("testdata/" + f)).arrayBuffer()); } catch (e) { got[f] = { error: e.message }; } }
+    suite(".xlsx reader (openpyxl, pandas, hand-built per ECMA-376)", files, f => { const g = got[f], ex = XE[f], out = [];
+      if (g.error) return [["read " + g.error, 0, 1]];
+      out.push(["sheet names", g.sheets.map(s => s.name).join("|") === ex.sheets.join("|") ? 1 : 0, 1]);
+      for (const sh of g.sheets) { const want = ex.data[sh.name]; if (!want) continue;
+        out.push([sh.name + " rows", sh.rows.length, want.length]);
+        want.forEach((row, i) => row.forEach((w, j) => { const v = (sh.rows[i] || [])[j] ?? "";
+          const same = v === w || (w !== "" && v !== "" && Number(v) === Number(w) && !isNaN(Number(w)));
+          out.push([`${sh.name}!r${i + 1}c${j + 1} "${v}" vs "${w}"`, same ? 1 : 0, 1]); })); }
+      return out; });
+  }
+  // ---- batch 6: Shapiro-Wilk, repeated measures ANOVA (+ sphericity), Friedman, pairwise paired tests (cases6.json, made by reference/b6_normality_repeated_measures)
+  let C6 = null; try { C6 = await (await fetch("cases6.json")).json(); } catch (e) { fails.push("cases6.json missing"); }
+  if (C6) {
+    suite("R: shapiro.test", C6.sw, d => { const r = Stats.shapiroWilk(d.x); return [["W", r.W, d.W], ["p", r.p, d.p, 1e-15]]; });
+    suite("R: RM ANOVA, sphericity, Friedman, pairwise", C6.rm, d => { const a = Stats.rmAnova(d.Y), f = Stats.friedman(d.Y), out = [
+        ["F", a.F, d.F], ["p", a.p, d.p, 1e-15], ["df1", a.df1, d.df1], ["df2", a.df2, d.df2], ["SS treat", a.ssTreat, d.ssTreat], ["SS error", a.ssError, d.ssError],
+        ["Friedman Q", f.Q, d.friedman_Q], ["Friedman p", f.p, d.friedman_p, 1e-15]];
+      if (d.pGG !== undefined) out.push(["GG p", a.pGG, d.pGG, 1e-15], ["HF p", a.pHF, d.pHF, 1e-15], ["Mauchly W", a.mauchly.W, d.mauchW], ["Mauchly p", a.mauchly.p, d.mauchP, 1e-15]);
+      const pt = Stats.pairwisePaired(d.Y, "t").pairs, pw = Stats.pairwisePaired(d.Y, "w").pairs, rt = d.pair_t.flat(), rw = d.pair_w.flat();
+      pt.forEach((c, i) => out.push([`pair t ${c.i}-${c.j}`, c.p, rt[i], 1e-15])); pw.forEach((c, i) => out.push([`pair w ${c.i}-${c.j}`, c.p, rw[i], 1e-15]));
+      return out; });
+  }
+  // ---- batch 7: two-way ANOVA with a repeated factor (cases7.json, made by reference/b7_mixed_anova)
+  let C7 = null; try { C7 = await (await fetch("cases7.json")).json(); } catch (e) { fails.push("cases7.json missing"); }
+  if (C7) suite("R: groups over time (split-plot, Type III, G-G, follow-ups)", C7.mixed, d => {
+    const r = Stats.mixedAnova(d.g, d.Y), T = Object.fromEntries(r.terms.map(t => [t.name, t])), tol = 1e-11 * r.sst, out = [
+      ["SS group", T.group.ss, d.ssA, tol], ["SS subjects", T.subjects.ss, d.ssSubj, tol], ["SS time", T.time.ss, d.ssT, tol], ["SS interaction", T.interaction.ss, d.ssGT, tol],
+      ["SS residual", r.residual.ss, d.rss, tol], ["df residual", r.residual.df, d.dfErr], ["F group", T.group.F, d.FA], ["P group", T.group.p, d.pA, 1e-15],
+      ["F time", T.time.F, d.FT], ["P time", T.time.p, d.pT, 1e-15], ["F interaction", T.interaction.F, d.FGT], ["P interaction", T.interaction.p, d.pGT, 1e-15]];
+    if (d.aov_FT !== undefined) out.push(["aov F time", T.time.F, d.aov_FT], ["aov F interaction", T.interaction.F, d.aov_FGT], ["aov F group", T.group.F, d.aov_FA]);
+    if (d.pGG_T !== undefined) out.push(["GG P time", T.time.pGG, d.pGG_T, 1e-15], ["HF P time", T.time.pHF, d.pHF_T, 1e-15], ["GG P interaction", T.interaction.pGG, d.pGG_GT, 1e-15], ["HF P interaction", T.interaction.pHF, d.pHF_GT, 1e-15]);
+    const cg = Stats.mixedCompare(d.g, d.Y, "groupsAtTime").comparisons;
+    d.cmpGroups.forEach((e, i) => { const m = cg.find(c => c.at === e.t && c.a === e.a && c.b === e.b); if (!m) { out.push(["missing cmp", 0, 1]); return; }
+      out.push(["cmp diff", m.diff, e.diff, 1e-12 * Math.sqrt(r.sst)], ["cmp p raw", m.pRaw, e.p, 1e-15], ["cmp p sidak", m.p, e.ps, 1e-15]); });
+    const ct = Stats.mixedCompare(d.g, d.Y, "timeWithinGroup").comparisons, rt = d.cmpTime.flat();
+    ct.forEach((c, i) => out.push(["time-within-group p", c.p, rt[i], 1e-15]));
+    return out; });
+  // ---- batch 8: survival extras + comparing two curves (cases8.json, made by reference/b8_survival_extras_two_curves)
+  let C8 = null; try { C8 = await (await fetch("cases8.json")).json(); } catch (e) { fails.push("cases8.json missing"); }
+  const arr = v => [].concat(v), nul = v => (v === null || v === undefined ? null : v);
+  if (C8) suite("R: survival median CI, number at risk, Cox hazard ratio", C8.surv, d => {
+    const out = [];
+    d.levels.forEach((l, gi) => { const ix = d.group.map((g, i) => (g === l ? i : -1)).filter(i => i >= 0), t = ix.map(i => d.time[i]), e = ix.map(i => d.event[i]), km = Stats.kaplanMeier(t, e);
+      for (const [lab, got, want] of [["median", km.median, arr(d.median)[gi]], ["median lower CI", km.medianLower, arr(d.lcl)[gi]], ["median upper CI", km.medianUpper, arr(d.ucl)[gi]]]) {
+        if (nul(want) === null) out.push([lab + " not reached", got === null ? 1 : 0, 1]); else out.push([lab, got === null ? NaN : got, want]); }
+      arr(d.ticks).forEach((tk, j) => out.push(["at risk", t.filter(v => v >= tk).length, arr(d.atRisk[gi])[j]])); });
+    const c = Stats.coxph(d.time, d.event, d.group, d.levels);
+    c.terms.forEach((tm, a) => out.push(["Cox coef", tm.coef, arr(d.coef)[a], 1e-9], ["Cox se", tm.se, arr(d.se)[a]], ["HR", tm.hr, arr(d.hr)[a]], ["HR lower", tm.lower, arr(d.lower)[a]], ["HR upper", tm.upper, arr(d.upper)[a]], ["Wald P", tm.p, arr(d.p)[a], 1e-15]));
+    out.push(["LR chisq", c.lrChisq, d.lr, 1e-9], ["LR P", c.lrP, d.lrp, 1e-15], ["loglik", c.logLik, arr(d.loglik)[1]], ["loglik null", c.logLik0, arr(d.loglik)[0]]);
+    return out; });
+  if (C8) suite("R: two 4PL curves, extra sum-of-squares F (nls)", C8.curves, d => {
+    const r = Stats.compare4pl(d.x1, d.y1, d.x2, d.y2);
+    // nls stops at its own convergence tolerance. Where our sum of squares is at or below R's (our fit is at least as
+    // good), a parameter may differ in the 5th-6th digit on a flat optimum: allow 1e-4 absolute there, strict otherwise.
+    const pt = (ours, rs) => (ours <= rs * (1 + 1e-12) ? 1e-4 : 0);
+    return [["SS curve 1", r.fit1.ssr, d.ss1], ["SS curve 2", r.fit2.ssr, d.ss2], ["LogEC50 1", r.fit1.logEC50, d.l1, pt(r.fit1.ssr, d.ss1)], ["LogEC50 2", r.fit2.logEC50, d.l2, pt(r.fit2.ssr, d.ss2)],
+      ["SS shared LogEC50", r.ec50.ssShared, d.ssShared], ["shared LogEC50", r.ec50.sharedLogEC50, d.lShared, pt(r.ec50.ssShared, d.ssShared)], ["SS one curve", r.whole.ssOne, d.ssOne],
+      ["F LogEC50", r.ec50.F, d.Fe, 1e-6], ["P LogEC50", r.ec50.p, d.pe, 1e-12], ["F one curve", r.whole.F, d.Fa, 1e-6], ["P one curve", r.whole.p, d.pa, 1e-12]]; });
+  const tb = document.querySelector("#t tbody");
+  for (const r of rows) { const tr = tb.insertRow(); r.forEach((v, j) => { const td = tr.insertCell(); td.textContent = v; if (j === 3) td.className = v ? "bad" : "ok"; }); }
+  const total = rows.reduce((s, r) => s + r[2], 0), bad = rows.reduce((s, r) => s + r[3], 0);
+  document.getElementById("summary").textContent = `${total} checks, ${bad} failed (tolerance ${TOL} relative). R reference: ${C.meta.R}`;
+  document.getElementById("fails").textContent = fails.slice(0, 60).join("\n");
+  window.RESULT = { total, bad, rows, fails };
+}
+run().catch(e => { document.getElementById("summary").textContent = "ERROR " + e.message; window.RESULT = { error: e.message }; });
+</script>
+</body>
+</html>

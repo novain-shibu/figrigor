@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Security: this page may only load its own files and may not send data anywhere (connect-src 'self');
+     injected code cannot run (script-src 'self', no inline scripts or event attributes). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>figrigor - free graphs and statistics for lab data</title>
+<style>
+  :root { --ink:#1d1d1f; --muted:#6b6b70; --line:#d9d9de; --bg:#fafafa; --card:#fff; --accent:#2457c5; --warn:#9a5b00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:14px 24px; border-bottom:1px solid var(--line); background:var(--card); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; }
+  header span { color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns: minmax(300px, 380px) 1fr; gap:20px; padding:20px 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+  label { font-weight:600; display:block; margin:10px 0 4px; }
+  .guide p { margin:8px 0; } .guide label { font-weight:400; }
+  .figitem { display:inline-block; border:1px solid var(--line); border-radius:6px; padding:2px 6px; margin:2px; font-size:13px; } .figitem button { padding:0 5px; margin-left:2px; }
+  textarea.drop { outline:3px dashed #2457c5; }
+  textarea { width:100%; height:230px; font:13px/1.4 ui-monospace,Consolas,monospace; border:1px solid var(--line); border-radius:6px; padding:8px; resize:vertical; }
+  select, button { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  button { cursor:pointer; }
+  section.card select { max-width:100%; } #test { width:100%; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .hint { color:var(--muted); font-size:12px; margin:4px 0 0; }
+  #parsed { font-size:12px; color:var(--muted); margin-top:6px; }
+  #result h2 { font-size:15px; margin:0 0 6px; }
+  #result table { border-collapse:collapse; margin-top:8px; font-size:13px; }
+  #result td, #result th { border-bottom:1px solid var(--line); padding:3px 10px 3px 0; text-align:left; font-variant-numeric: tabular-nums; }
+  .plain { background:#f3f6fd; border-radius:6px; padding:8px 10px; margin:6px 0; }
+  .warn { color:var(--warn); }
+  #chart svg { width:100%; max-width:680px; height:auto; background:#fff; display:block; margin:0 auto; }
+  .gedit input:not([type=checkbox]):not([type=color]) { width:100%; font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; }
+  .gedit label { margin-top:8px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px; }
+  .tile { text-align:left; display:flex; flex-direction:column; gap:3px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; font:inherit; }
+  .tile:hover, .tile:focus-visible { border-color:#0072B2; background:#f3f8fc; }
+  .tile span { font-size:13px; color:#555; }
+  #startopen { margin-left:auto; }
+  .tcopy { float:right; font-size:12px; padding:1px 8px; margin:2px 0 4px; }
+  .gridbar { gap:6px; margin:4px 0; flex-wrap:wrap; } .gridbar button { font-size:13px; padding:2px 8px; }
+  .gridwrap { max-height:420px; overflow:auto; border:1px solid var(--line); border-radius:6px; }
+  table.grid { border-collapse:collapse; font-size:13px; } table.grid th { background:#f3f4f6; color:#666; font-weight:400; padding:2px 6px; position:sticky; top:0; }
+  table.grid td { padding:0; border:1px solid #e5e7eb; } table.grid input { width:7.5em; border:0; padding:4px 6px; font:inherit; background:transparent; }
+  table.grid input:focus { outline:2px solid #0072B2; background:#fff; } table.grid input.ghead { font-weight:600; }
+  header .badge { font-size:12px; color:#555; flex-basis:100%; } header .badge a { color:#0b5394; }
+  #chart [data-edit] { cursor:pointer; } #chart [data-edit]:hover { fill:#0072B2; } .gerow { margin:3px 0; gap:6px; }
+  footer { color:var(--muted); font-size:12px; padding:0 24px 20px; }
+  .tabs { display:flex; gap:6px; padding:14px 24px 0; }
+  .tabs button { border-radius:6px 6px 0 0; border-bottom:none; }
+  .tabs button.on { background:var(--card); font-weight:600; border-color:var(--accent); color:var(--accent); }
+  .hidden { display:none !important; }
+  #panelPower input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; }
+  #rcode { font:12px/1.4 ui-monospace,Consolas,monospace; white-space:pre-wrap; background:#f7f7f9; border-radius:6px; padding:8px 10px; margin:0; }
+  #methods { font-size:13px; white-space:pre-wrap; background:#f7f7f9; border-radius:6px; padding:8px 10px; }
+  .review { margin-top:12px; background:#fbfaf6; border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
+  .review ul { margin:6px 0 0; padding-left:4px; list-style:none; } .review li { margin:3px 0; } .ok { color:#0a6b2d; }
+  #result, #rcodeCard, #methodsCard { overflow-x:auto; } #rcode { overflow-x:auto; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } .tabs { flex-wrap:wrap; padding:10px 10px 0; } .tabs button { border-radius:6px; border-bottom:1px solid var(--line); font-size:13px; padding:5px 9px; } #startopen { margin-left:0; } header { padding:10px 12px; } main { padding-left:10px; padding-right:10px; } main > * { min-width:0; } select, textarea, input { max-width:100%; } }
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0072B2">
+</head>
+<body>
+<header>
+  <h1>figrigor</h1>
+  <span>Free graphs and statistics for lab data. Runs in your browser. Your data never leaves this computer.</span>
+</header>
+<nav class="tabs"><button id="tabGroups" class="on">Compare groups</button><button id="tabTwo">Two factors</button><button id="tabDose">Dose-response curve</button><button id="tabXY">XY: regression &amp; correlation</button><button id="tabTable">Counts table</button><button id="tabSurv">Survival</button><button id="tabMany">Many measurements</button><button id="tabPower">Sample size</button></nav>
+<p id="xlinfo" class="hint hidden" style="margin:6px 2px"></p>
+<main>
+  <section class="card" id="panelGroups">
+    <label for="data">1. Paste your data</label>
+    <textarea id="data" spellcheck="false"></textarea>
+    <p class="hint">One column per group, group names in the first row. Paste from Excel, Google Sheets, a CSV file or any program's data table: row labels, unnamed replicate columns, decimal commas, 1,234 and blanks/NA are understood.</p>
+    <div id="parsed"></div>
+    <label for="test">2. Analysis</label>
+    <select id="test">
+      <option value="auto">Choose for me</option>
+      <option value="welch">Unpaired t-test, Welch (does not assume equal spread)</option>
+      <option value="student">Unpaired t-test, classic (assumes equal spread)</option>
+      <option value="paired">Paired t-test (same subjects measured twice)</option>
+      <option value="anova">One-way ANOVA + Tukey comparisons</option>
+      <option value="mw">Mann-Whitney test (2 groups, rank-based, no normality assumed)</option>
+      <option value="wilcoxon">Wilcoxon signed rank test (paired, rank-based)</option>
+      <option value="kw">Kruskal-Wallis test (3+ groups, rank-based)</option>
+      <option value="rmanova">Repeated measures ANOVA (same subjects, 3+ conditions)</option>
+      <option value="friedman">Friedman test (same subjects, 3+ conditions, rank-based)</option>
+    </select>
+    <details id="guide" style="margin-top:6px"><summary>Help me choose the test</summary>
+      <div class="guide">
+        <p><b>1. Were the same subjects (animals, patients, cell lines, experiments) measured in every column?</b><br>
+          <label><input type="radio" name="gq1" value="no" checked> No, each column has different subjects</label><br>
+          <label><input type="radio" name="gq1" value="yes"> Yes, each row is one subject measured under every condition</label></p>
+        <p><b>2. Do the values look roughly bell-shaped (not strongly skewed, not scores or ranks)?</b><br>
+          <label><input type="radio" name="gq2" value="check" checked> Not sure: check my data</label><br>
+          <label><input type="radio" name="gq2" value="yes"> Yes (e.g. weights, concentrations on a log scale, most continuous measurements)</label><br>
+          <label><input type="radio" name="gq2" value="no"> No (skewed, scores, counts with many zeros, ranks)</label></p>
+        <div id="gadvice" class="plain"></div>
+        <button id="guse" class="primary">Use this test</button>
+      </div></details>
+    <label for="bars">3. Error bars</label>
+    <div class="row">
+      <select id="bars">
+        <option value="sd">Mean ± SD</option>
+        <option value="sem">Mean ± SEM</option>
+        <option value="ci">Mean ± 95% CI</option>
+        <option value="iqr">Median with interquartile range</option>
+      </select>
+      <label class="row" style="font-weight:400;margin:0"><input type="checkbox" id="points" checked> show every point</label>
+    </div>
+    <label for="gstyle">4. Graph</label>
+    <select id="gstyle"><option value="dots">Dot plot (every point, line at the centre)</option><option value="barpts">Bar with every point</option><option value="bar">Bar only</option><option value="box">Box and whiskers</option><option value="before">Before-after (a line joins each subject)</option></select>
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="run">Analyse</button>
+      <button id="example">Load example</button>
+    </div>
+  </section>
+  <section class="card hidden" id="panelTwo">
+    <label for="tfdata">1. Paste data with two factors (e.g. treatment × sex, genotype × time)</label>
+    <textarea id="tfdata" spellcheck="false"></textarea>
+    <p class="hint">Grouped table: row names down the first column (one factor), column headings across the top (the other factor); replicates side by side, with the heading only over the first. Or one row per value: factor 1, factor 2, value.</p>
+    <div id="tfparsed"></div>
+    <div class="row" style="margin-top:8px"><label for="tflayout" style="margin:0;font-weight:400">Layout</label><select id="tflayout"><option value="auto">Detect</option><option value="grouped">Grouped table</option><option value="long">One row per value</option><option value="rm">One row per subject, measured over time</option></select>
+      <label for="tfnameA" style="margin:0;font-weight:400">Column factor name</label><input id="tfnameA" style="width:110px" placeholder="e.g. Treatment">
+      <label for="tfnameB" style="margin:0;font-weight:400">Row factor name</label><input id="tfnameB" style="width:110px" placeholder="from the table"></div>
+    <label for="tfcmp">2. Follow-up comparisons</label>
+    <select id="tfcmp"><option value="rows">Compare columns within each row (e.g. drug vs vehicle, in males and in females)</option><option value="cols">Compare rows within each column</option><option value="none">None</option></select>
+    <label for="tfstyle">3. Graph</label>
+    <div class="row"><select id="tfstyle"><option value="dots">Every point, line at the mean</option><option value="bar">Bars with every point</option></select>
+      <select id="tfbars"><option value="sd">Error bars: SD</option><option value="sem">Error bars: SEM</option></select></div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="tfrun">Analyse</button><button id="tfexample">Load example</button><button id="tfexample2">Example: groups over time</button></div>
+  </section>
+  <section class="card hidden" id="panelDose">
+    <label for="ddata">1. Paste dose-response data</label>
+    <textarea id="ddata" spellcheck="false"></textarea>
+    <p class="hint">First column = dose or concentration. Other columns = replicate responses (one per column). Empty cells are fine.</p>
+    <div id="dparsed"></div>
+    <label class="row" style="font-weight:400"><input type="checkbox" id="dlog" checked> X values are concentrations: use log10(X) (zero doses are left out)</label>
+    <label for="dbars">Points on the graph</label>
+    <select id="dbars"><option value="all">Every replicate</option><option value="sd">Mean ± SD</option><option value="sem">Mean ± SEM</option></select>
+    <details id="dunkwrap"><summary>Standard curve: read unknown samples off the curve (ELISA, BCA, ...)</summary>
+      <label for="dunk">Unknown samples: name, then their responses (replicates side by side)</label>
+      <textarea id="dunk" spellcheck="false" style="height:110px" placeholder="Sample 1&#9;0.512&#9;0.498&#10;Sample 2&#9;1.21&#9;1.19"></textarea>
+      <label class="row" style="font-weight:400"><input type="number" id="ddil" value="1" min="0" step="any" style="width:70px"> dilution factor (concentrations are multiplied by it)</label>
+    </details>
+    <details id="dcmpwrap"><summary>Compare with a second curve: is the EC50 the same?</summary>
+      <div class="row" style="gap:8px;margin-top:6px"><label for="dname1" style="margin:0;font-weight:400">Name of curve above</label><input id="dname1" placeholder="Curve A" style="width:9em">
+        <label for="dname2" style="margin:0;font-weight:400">Second curve</label><input id="dname2" placeholder="Curve B" style="width:9em"></div>
+      <label for="dcmp">Second data set, same layout (dose, then replicates)</label>
+      <textarea id="dcmp" spellcheck="false" style="height:110px"></textarea>
+      <button id="dcmpex">Load example pair</button>
+    </details>
+    <div class="row" style="margin-top:14px"><button class="primary" id="drun">Fit curve</button><button id="dexample">Load example</button></div>
+  </section>
+  <section class="card hidden" id="panelXY">
+    <label for="xydata">1. Paste X and Y</label>
+    <textarea id="xydata" spellcheck="false"></textarea>
+    <p class="hint">Two columns: X first, Y second, names in the first row. Rows with a missing value are left out.</p>
+    <div id="xyparsed"></div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="xyrun">Analyse</button><button id="xyexample">Load example</button></div>
+  </section>
+  <section class="card hidden" id="panelTable">
+    <label for="tabdata">1. Paste a table of counts</label>
+    <textarea id="tabdata" spellcheck="false"></textarea>
+    <p class="hint">Outcome names across the first row, group names down the first column, number of subjects in each cell.</p>
+    <div id="tabparsed"></div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="tabrun">Analyse</button><button id="tabexample">Load example</button></div>
+  </section>
+  <section class="card hidden" id="panelSurv">
+    <label for="svdata">1. Paste survival data</label>
+    <textarea id="svdata" spellcheck="false"></textarea>
+    <p class="hint">One row per subject: time, event (1 = died/event happened, 0 = censored: still alive or lost), group name (optional).</p>
+    <div id="svparsed"></div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="svrun">Analyse</button><button id="svexample">Load example</button></div>
+  </section>
+  <section class="card hidden" id="panelMany">
+    <label for="mdata">1. Paste a panel of measurements</label>
+    <textarea id="mdata" spellcheck="false"></textarea>
+    <p class="hint">One row per sample. One column says the group (e.g. Control / Treated); every other number column is a measurement (gene, cytokine, metabolite...). Every column is tested at once.</p>
+    <div id="mparsed"></div>
+    <label for="mtest">2. Test for each measurement</label>
+    <select id="mtest"><option value="param">Welch t-test (2 groups) / ANOVA (3+ groups)</option><option value="rank">Mann-Whitney (2 groups) / Kruskal-Wallis (3+), rank-based</option></select>
+    <label for="mcorr">3. Correct for testing many things at once</label>
+    <select id="mcorr"><option value="bh">False discovery rate (Benjamini-Hochberg), standard for panels</option><option value="holm">Holm (stricter: controls any false positive)</option></select>
+    <label for="mref">4. Reference group (fold change is relative to it)</label>
+    <select id="mref"></select>
+    <div class="row" style="margin-top:14px"><button class="primary" id="mrun">Analyse</button><button id="mexample">Load example</button></div>
+  </section>
+  <section class="card hidden" id="panelPower">
+    <label for="pdesign">1. What will you compare?</label>
+    <select id="pdesign"><option value="two">Two separate groups (e.g. control vs treated)</option><option value="paired">Same subjects before and after (paired)</option><option value="multi">Three or more groups</option><option value="prop">Two percentages (e.g. response rate)</option></select>
+    <label for="psolve">2. What do you want to know?</label>
+    <select id="psolve"><option value="n">How many do I need?</option><option value="power">I have a number already: what is my chance of finding the effect?</option><option value="delta">I have a number already: what is the smallest difference I can detect?</option></select>
+    <div id="pdeltaRow"><label for="pdelta">Smallest difference that matters</label><input id="pdelta" value="1.5"><p class="hint">In the units you measure (e.g. 1.5 mmol/L). Ask: what is the smallest change worth knowing about?</p></div>
+    <div id="pmeansRow" class="hidden"><label for="pmeans">Expected mean of each group</label><input id="pmeans" value="10 12 13"></div>
+    <div id="ppropRow" class="hidden"><label>Expected percentages</label><div class="row"><input id="pp1" value="20%" style="width:80px"> vs <input id="pp2" value="50%" style="width:80px"></div></div>
+    <div id="psdRow"><label for="psd" id="psdLabel">Standard deviation within a group</label><input id="psd" value="1.2"><p class="hint">From a pilot experiment or a published paper using the same measurement.</p></div>
+    <div id="pnRow" class="hidden"><label for="pn">Number you have (per group, or pairs)</label><input id="pn" value="6"></div>
+    <div id="ppowRow"><label for="ppower">Power wanted</label><input id="ppower" value="80%"></div>
+    <div class="row" style="margin-top:8px"><label for="palpha" style="margin:0;font-weight:400">Significance level</label><select id="palpha"><option>0.05</option><option>0.01</option><option>0.1</option></select>
+      <label for="pdrop" style="margin:0;font-weight:400">Expected dropout %</label><input id="pdrop" value="0" style="width:50px"></div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="prun">Calculate</button></div>
+  </section>
+  <section>
+    <div class="card" id="chart"></div>
+    <p class="hint" id="figlegend" style="margin:4px 2px 0"></p>
+    <details id="gmore" style="margin:8px 0 0"><summary><b>Edit graph</b>: titles, colours, journal size (every tab)</summary>
+      <div class="gedit">
+        <label for="gytitle">Y-axis title</label><input id="gytitle" placeholder="e.g. Glucose (mmol/L)">
+        <label for="gxtitle">X-axis title</label><input id="gxtitle" placeholder="leave empty to use the column name">
+        <label for="gtitle">Graph title (optional)</label><input id="gtitle">
+        <label for="gpal">Colours</label>
+        <div class="row"><select id="gpal"><option value="okabe">Colour-blind safe</option><option value="classic">Classic</option><option value="grey">Greys (print)</option><option value="mono">One colour:</option></select><input type="color" id="gcolor" value="#0072B2"></div>
+        <label for="gwidth">Figure width</label>
+        <select id="gwidth"><option value="screen">Screen / slides</option><option value="85">Single column (85 mm)</option><option value="114">1.5 columns (114 mm)</option><option value="174">Full page width (174 mm)</option></select>
+        <div class="row"><label for="gfont" style="font-weight:400;margin:0">Font (pt)</label><select id="gfont"><option>6</option><option>7</option><option selected>8</option><option>9</option><option>10</option><option>12</option></select>
+          <label for="gpoint" style="font-weight:400;margin:0">Point size*</label><select id="gpoint"><option value="2.4">Small</option><option value="3.6" selected>Medium</option><option value="5">Large</option></select>
+          <label for="gaspect" style="font-weight:400;margin:0">Shape*</label><select id="gaspect"><option value="0.68" selected>Wide</option><option value="1">Square</option><option value="1.3">Tall</option></select></div>
+        <div class="row" style="margin-top:6px"><label class="row" style="font-weight:400;margin:0"><input type="checkbox" id="gzero" checked> Y axis starts at 0*</label>
+          <label for="gpshow" style="font-weight:400;margin:0">Significance*</label><select id="gpshow"><option value="stars">Stars</option><option value="exact">Exact P</option><option value="none">Hide</option></select></div>
+        <div class="row" style="margin-top:6px"><label for="gymin" style="font-weight:400;margin:0">Y axis from</label><input id="gymin" placeholder="auto" style="width:6em">
+          <label for="gymax" style="font-weight:400;margin:0">to</label><input id="gymax" placeholder="auto" style="width:6em">
+          <label for="gystep" style="font-weight:400;margin:0">tick every</label><input id="gystep" placeholder="auto" style="width:5em">
+          <label class="row" style="font-weight:400;margin:0"><input type="checkbox" id="gylog"> Log scale*</label></div>
+        <div id="ggroups"></div><input type="hidden" id="gedit" value="{}">
+        <p class="hint">Fonts are true point sizes at the chosen width; PNG at 300/600 dpi keeps that size. Click any group name or axis title on the graph to edit it. * Compare groups tab only. Bars always start at 0.</p>
+      </div>
+    </details>
+    <div class="row" style="margin:8px 0 16px">
+      <button id="svg">Download SVG</button>
+      <button id="png">Download PNG</button><select id="gdpi" title="Resolution"><option value="300">300 dpi</option><option value="600">600 dpi</option></select>
+      <span style="flex:1"></span>
+      <button id="share" title="A link that opens this exact analysis for anyone">Share link</button>
+      <button id="save">Save project</button>
+      <button id="open">Open project</button><input type="file" id="openfile" accept=".json,application/json" class="hidden">
+    </div>
+    <div class="card hidden" id="sharebox" style="margin-bottom:16px"></div>
+    <div class="card" id="result"><p class="hint">Results appear here.</p></div>
+    <div class="card" id="methodsCard" style="margin-top:16px"><label style="margin-top:0">Methods text for your paper (copy and edit)</label><div id="methods"></div></div>
+    <div class="card" id="rcodeCard" style="margin-top:16px"><label style="margin-top:0">R code that reproduces these numbers (paste into R or RStudio)</label><pre id="rcode"></pre></div>
+  </section>
+</main>
+<footer>Every statistic in this app is checked against R and SciPy by a public test suite (test.html). Free and open source. No account, no upload, no tracking. For research use; not for clinical diagnosis or patient care.</footer>
+<script src="stats.js?v=49"></script>
+<script src="app.js?v=49"></script>
+<script src="app2.js?v=49"></script>
+<script src="app3.js?v=49"></script>
+<script src="app4.js?v=49"></script>
+<script src="xlsx.js?v=49"></script>
+<script src="app5.js?v=49"></script>
+<script src="app6.js?v=49"></script>
+<script src="app7.js?v=49"></script>
+<script src="app8.js?v=49"></script>
+<script src="app9.js?v=49"></script>
+</body>
+</html>
