@@ -187,4 +187,3 @@ $("xyrun").onclick = runXY; $("tabrun").onclick = runTable; $("svrun").onclick =
 $("xyexample").onclick = () => { $("xydata").value = XY_EXAMPLE; runXY(); };
 $("tabexample").onclick = () => { $("tabdata").value = TAB_EXAMPLE; runTable(); };
 $("svexample").onclick = () => { $("svdata").value = SURV_EXAMPLE; runSurv(); };
-$("xydata").value = XY_EXAMPLE; $("tabdata").value = TAB_EXAMPLE; $("svdata").value = SURV_EXAMPLE;

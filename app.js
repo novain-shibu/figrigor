@@ -767,4 +767,4 @@ $("bars").onchange = () => { barsTouched = true; run(); };
 const DEXAMPLE2 = "Dose (M)\tRep 1\tRep 2\tRep 3\n1e-10\t99.5\t100.8\t98.7\n3e-10\t98.0\t99.1\t97.2\n1e-9\t96.1\t94.3\t97.9\n3e-9\t92.2\t89.6\t94.8\n" +
   "1e-8\t80.3\t83.7\t78.1\n3e-8\t60.9\t57.4\t64.2\n1e-7\t37.5\t41.0\t34.6\n3e-7\t19.8\t17.1\t22.6\n1e-6\t9.9\t11.6\t8.4\n0\t100.9\t99.4\t";
 $("dcmpex").onclick = () => { $("ddata").value = DEXAMPLE; $("dcmp").value = DEXAMPLE2; $("dname1").value = "Drug"; $("dname2").value = "Drug + inhibitor"; runDose(); };
-$("data").value = EXAMPLE; $("ddata").value = DEXAMPLE; run();
+// every tab starts with an empty sheet; examples are one click away ("Load example", or the start screen)

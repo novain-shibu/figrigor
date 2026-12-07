@@ -69,7 +69,9 @@ the browser from sending anything to any other site, and the offline copy blocks
   server, but anywhere you paste the link (email, chat, your synced browser history) keeps a copy, and anyone with the
   link can read the data. Never put patient or confidential data in a share link; use "Save project" instead. When
   you open a share link, the app removes the data from the address bar.
-- **What stays in your browser:** whether you have seen the welcome note; the graphs you added to the multi-panel
+- **What stays in your browser:** your current analysis, kept for this browser tab only so a refresh does not lose
+  it (the browser deletes it when you close the tab; a new tab starts empty); whether you have seen the welcome note;
+  the graphs you added to the multi-panel
   figure (remove them with "Clear figure"; on a shared computer, clear them when you finish); and, if you install the
   app, a copy of the app's own files so it works offline. None of it is sent anywhere.
 - **Hosting:** the pages are served by GitHub Pages, under GitHub's privacy policy; like every web host it keeps

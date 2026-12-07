@@ -137,6 +137,5 @@ MODES.many = ["panelMany", "tabMany", runMany];
 $("tabMany").onclick = () => setMode("many");
 $("mrun").onclick = runMany; ["mtest", "mcorr", "mref"].forEach(id => $(id).onchange = runMany);
 $("mexample").onclick = () => { $("mdata").value = MANY_EXAMPLE; runMany(); };
-$("mdata").value = MANY_EXAMPLE;
 // after opening a share link, remove the data from the address bar, so it does not stay in this page's history entry
 if (location.hash.startsWith("#d=")) unpack(location.hash.slice(3)).then(s => { history.replaceState(null, "", location.pathname + location.search); setState(s); }).catch(e => { $("result").innerHTML = `<p class="warn">This share link is damaged or incomplete (${esc(e.message)}).</p>`; });

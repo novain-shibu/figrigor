@@ -101,5 +101,24 @@
   MODES.super = ["panelSuper", "tabSuper", runSuper];
   tab.onclick = () => setMode("super");
   $("sprun").onclick = runSuper; $("spexample").onclick = () => { $("spdata").value = SP_EXAMPLE; runSuper(); }; $("sptest").onchange = runSuper;
-  $("spdata").value = SP_EXAMPLE;
+})();
+
+// ---------- start empty; a calm prompt instead of an error; keep the work through a refresh ----------
+(function () {
+  const PARSED = { groups: "parsed", dose: "dparsed", xy: "xyparsed", table: "tabparsed", surv: "svparsed", many: "mparsed", two: "tfparsed", super: "spparsed" };
+  for (const [m, entry] of Object.entries(MODES)) {
+    const box = DATA_BOX[m], real = entry[2]; if (!box || !$(box)) continue;
+    entry[2] = () => {
+      if ($(box).value.trim() !== "") return real();
+      clearOut(); if ($(PARSED[m])) $(PARSED[m]).textContent = "";
+      $("result").innerHTML = `<p class="hint">Paste your data on the left, or open an Excel / CSV file. To see how this analysis works first, press “Load example”.</p>`;
+    };
+  }
+  // the analysis in this tab is kept in sessionStorage: only this browser tab can read it, and the browser deletes it
+  // when the tab is closed. It is never sent anywhere. The checks (?check=...) start clean and save nothing.
+  const KEY = "figrigor.tab.v1", checking = /[?&]check=/.test(location.search);
+  if (!checking) addEventListener("pagehide", () => { try { sessionStorage.setItem(KEY, JSON.stringify(getState())); } catch (e) { } });
+  let saved = null; if (!checking) try { saved = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) { }
+  if (location.hash.startsWith("#d=")) return; // a share link loads its own analysis
+  if (saved) setState(saved); else setMode(mode);
 })();
