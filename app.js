@@ -197,7 +197,8 @@ function niceTicks(lo, hi, n = 5) {
   const span = hi - lo || Math.abs(hi) || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
   const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= n) || 10 * mag;
   const start = Math.floor(lo / step) * step, out = [];
-  for (let v = start; v <= hi + step * 1e-9; v += step) out.push(Number(v.toPrecision(12)));
+  // the last tick is at or above hi, so an axis that ends on a tick never cuts off the highest value (0-8 for data to 7.9)
+  for (let v = start; ; v += step) { out.push(Number(v.toPrecision(12))); if (v >= hi - step * 1e-9 || out.length > 1000) break; }
   return out;
 }
 // The user's Y-axis range and tick step from the graph editor (blank = automatic). Returns [lo, hi, ticks].
@@ -246,7 +247,8 @@ function drawChart(groups, barKind, showPoints, comparisons, o = graphOpts()) {
     let lv = 0; while ((levels[lv] || []).some(q => !(q.j < c.i || c.j < q.i))) lv++;
     (levels[lv] = levels[lv] || []).push(c); placed.push({ ...c, lv });
   }
-  const L = fs * 3.9 + (o.ytitle ? fs * 1.5 : 0), R = 12, T = 12 + (o.title ? fs * 1.8 : 0) + fs * 1.75 * levels.length, B = fs * 2.9 + fs * 1.1;
+  const ytl = o.ytitle || "Value"; // like the other tabs: an axis always has a title (edit it under Edit graph)
+  const L = fs * 3.9 + fs * 1.5, R = 12, T = 12 + (o.title ? fs * 1.8 : 0) + fs * 1.75 * levels.length, B = fs * 2.9 + fs * 1.1;
   const d = groups.map(g => Stats.describe(g.values)), box = o.style === "box";
   const bars = d.map((x, i) => {
     if (box || barKind === "iqr") { const v = groups[i].values, q1 = Stats.quantile6(v, 0.25), q3 = Stats.quantile6(v, 0.75), iqr = q3 - q1;
@@ -281,7 +283,7 @@ function drawChart(groups, barKind, showPoints, comparisons, o = graphOpts()) {
   P.push(`<line x1="${L}" y1="${xAxisY}" x2="${W - R}" y2="${xAxisY}" stroke="#000" stroke-width="1.2"/>`);
   for (const t of ticks) { const tv = o.ylog ? 10 ** t : t; P.push(`<line x1="${L - 5}" y1="${y(tv)}" x2="${L}" y2="${y(tv)}" stroke="#000"/><text x="${L - 8}" y="${y(tv) + fs * 0.33}" text-anchor="end">${o.ylog ? logLabel(t) : t}</text>`); }
   if (o.ylog) for (const t of ticks) for (let m = 2; m <= 9; m++) { const v = 10 ** t * m; if (Math.log10(v) < hi) P.push(`<line x1="${L - 3}" y1="${y(v)}" x2="${L}" y2="${y(v)}" stroke="#000" stroke-width="0.6"/>`); }
-  if (o.ytitle) P.push(`<text data-edit="ytitle" transform="translate(${fs * 1.1} ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${esc(o.ytitle)}</text>`);
+  P.push(`<text data-edit="ytitle" transform="translate(${fs * 1.1} ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${esc(ytl)}</text>`);
   P.push(clipOpen(L, T, W - R, H - B)); const labels = [];
   const ba = o.style === "before" && o.matched;
   if (o.matched && (showPoints || ba) && o.style !== "bar") for (const r of o.matched) P.push(`<polyline fill="none" stroke="${ba ? "#555" : "#9aa0a6"}" stroke-width="${ba ? 1.4 : 1}" stroke-opacity="0.8" points="${r.map((v, i) => `${cx(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>`);

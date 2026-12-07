@@ -137,7 +137,10 @@ function transformGroups(text, op, control, n) {
   const fillCtl = () => { const g = parse($("data").value); const names = g.groups ? g.groups.map(x => x.name) : []; const keep = $("trctl").value;
     $("trctl").innerHTML = names.map(nm => `<option${nm === keep ? " selected" : ""}>${esc(nm)}</option>`).join(""); };
   const showOpts = () => { const op = $("trop").value; $("trctlw").classList.toggle("hidden", !["pct", "fold", "sub"].includes(op)); $("trnw").classList.toggle("hidden", op !== "avg"); };
-  d.addEventListener("toggle", () => { if (d.open) fillCtl(); }); $("trop").onchange = showOpts; $("trctl").onfocus = fillCtl;
+  d.addEventListener("toggle", () => { if (d.open) fillCtl(); });
+  // refill after every analysis too, so the list is never empty when the box was opened before the data arrived
+  new MutationObserver(() => { if (d.open && document.activeElement !== $("trctl")) fillCtl(); }).observe($("result"), { childList: true });
+  $("trctl").style.minWidth = "9em"; $("trop").onchange = showOpts; $("trctl").onfocus = fillCtl;
   $("trapply").onclick = () => {
     const r = transformGroups($("data").value, $("trop").value, $("trctl").value, +$("trn").value);
     if (r.error) { $("trnote").textContent = "⚠ " + r.error; return; }

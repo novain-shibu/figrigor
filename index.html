@@ -73,13 +73,13 @@
 
   /* right side: graph, tools, results */
   #chart { padding:16px; } #chart:empty { display:none; }
-  #chart svg { width:100%; max-width:720px; height:auto; background:#fff; display:block; margin:0 auto; }
+  #chart svg { width:100%; max-width:720px; height:auto; max-height:max(300px, calc(100vh - 330px)); background:#fff; display:block; margin:0 auto; }
   #chart [data-edit] { cursor:pointer; } #chart [data-edit]:hover { fill:var(--accent); }
   #figlegend { margin:8px 4px 0 !important; }
   .row:has(> #svg) { margin:12px 0 16px !important; padding:8px; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); gap:6px; }
   .row:has(> #svg) button, .row:has(> #svg) select { font-size:13px; padding:6px 11px; }
   .row:has(> #svg) select { padding-right:30px; background-position:right 10px center; }
-  #gmore { margin-top:12px !important; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:10px 16px; box-shadow:var(--shadow); }
+  #gmore { margin-top:12px !important; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:10px 16px; margin-bottom:16px; box-shadow:var(--shadow); }
   #gmore[open] { padding-bottom:16px; }
   .gedit label { margin-top:10px; } .gedit :where(input:not([type=checkbox]):not([type=color])) { width:100%; }
   .gedit .row label, .gedit .row input { width:auto; }
@@ -296,6 +296,15 @@
   <section>
     <div class="card" id="chart"></div>
     <p class="hint" id="figlegend" style="margin:4px 2px 0"></p>
+    <div class="row" style="margin:8px 0 8px">
+      <button id="svg">Download SVG</button>
+      <button id="png">Download PNG</button><select id="gdpi" title="Resolution"><option value="300">300 dpi</option><option value="600">600 dpi</option></select>
+      <span style="flex:1"></span>
+      <button id="share" title="A link that opens this exact analysis for anyone">Share link</button>
+      <button id="save">Save project</button>
+      <button id="open">Open project</button><input type="file" id="openfile" accept=".json,application/json" class="hidden">
+    </div>
+    <div class="card hidden" id="sharebox" style="margin-bottom:16px"></div>
     <details id="gmore" style="margin:8px 0 0"><summary><b>Edit graph</b>: titles, colours, journal size (every tab)</summary>
       <div class="gedit">
         <label for="gytitle">Y-axis title</label><input id="gytitle" placeholder="e.g. Glucose (mmol/L)">
@@ -318,31 +327,22 @@
         <p class="hint">Fonts are true point sizes at the chosen width; PNG at 300/600 dpi keeps that size. Click any group name or axis title on the graph to edit it. * Compare groups tab only. Bars always start at 0.</p>
       </div>
     </details>
-    <div class="row" style="margin:8px 0 16px">
-      <button id="svg">Download SVG</button>
-      <button id="png">Download PNG</button><select id="gdpi" title="Resolution"><option value="300">300 dpi</option><option value="600">600 dpi</option></select>
-      <span style="flex:1"></span>
-      <button id="share" title="A link that opens this exact analysis for anyone">Share link</button>
-      <button id="save">Save project</button>
-      <button id="open">Open project</button><input type="file" id="openfile" accept=".json,application/json" class="hidden">
-    </div>
-    <div class="card hidden" id="sharebox" style="margin-bottom:16px"></div>
     <div class="card" id="result"><p class="hint">Results appear here.</p></div>
     <div class="card" id="methodsCard" style="margin-top:16px"><label style="margin-top:0">Methods text for your paper (copy and edit)</label><div id="methods"></div></div>
     <div class="card" id="rcodeCard" style="margin-top:16px"><label style="margin-top:0">R code that reproduces these numbers (paste into R or RStudio)</label><pre id="rcode"></pre></div>
   </section>
 </main>
 <footer>The statistics in this app are checked against R and SciPy by a public test suite (test.html). Free and open source. No account, no upload, no tracking, no cookies. For research use; not for clinical diagnosis or patient care.</footer>
-<script src="stats.js?v=56"></script>
-<script src="app.js?v=56"></script>
-<script src="app2.js?v=56"></script>
-<script src="app3.js?v=56"></script>
-<script src="app4.js?v=56"></script>
-<script src="xlsx.js?v=56"></script>
-<script src="app5.js?v=56"></script>
-<script src="app6.js?v=56"></script>
-<script src="app7.js?v=56"></script>
-<script src="app8.js?v=56"></script>
-<script src="app9.js?v=56"></script>
+<script src="stats.js?v=57"></script>
+<script src="app.js?v=57"></script>
+<script src="app2.js?v=57"></script>
+<script src="app3.js?v=57"></script>
+<script src="app4.js?v=57"></script>
+<script src="xlsx.js?v=57"></script>
+<script src="app5.js?v=57"></script>
+<script src="app6.js?v=57"></script>
+<script src="app7.js?v=57"></script>
+<script src="app8.js?v=57"></script>
+<script src="app9.js?v=57"></script>
 </body>
 </html>
