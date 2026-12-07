@@ -10,7 +10,7 @@
   const ex = ["Condition\tExperiment\tValue"];
   [["Control", 0], ["Drug", 1]].forEach(([c, eff]) => [["Exp 1", 0.4], ["Exp 2", -0.5], ["Exp 3", 0.2]].forEach(([e, be], k) => {
     const n = 12 + ((k * 5 + eff * 3) % 7); for (let i = 0; i < n; i++) ex.push(`${c}\t${e}\t${(10 + be * 2 + eff * 2.2 + gauss() * 2.4).toFixed(2)}`); }));
-  const SP_EXAMPLE = ex.join("\n");
+  const SP_EXAMPLE = ex.join("\n"); window.SP_EXAMPLE_TEXT = SP_EXAMPLE;
 
   const panel = document.createElement("section"); panel.className = "card hidden"; panel.id = "panelSuper";
   panel.innerHTML = `<label for="spdata">1. Paste cells measured in several experiments</label>
@@ -22,11 +22,11 @@
     <div class="row" style="margin-top:14px"><button class="primary" id="sprun">Analyse</button><button id="spexample">Load example</button></div>`;
   $("panelMany").parentNode.insertBefore(panel, $("panelMany"));
   { // open an .xlsx / .csv into this tab too (same reader and cleanup as the other tabs)
-    const ob = document.createElement("button"); ob.textContent = "Open Excel / CSV file"; ob.className = "openxl"; ob.title = "Reads .xlsx, .csv or .tsv on this computer; nothing is uploaded";
+    const ob = document.createElement("button"); ob.textContent = "Open file"; ob.className = "openxl"; ob.title = "Reads .xlsx, .csv or .tsv on this computer; nothing is uploaded";
     ob.onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = ".xlsx,.xlsm,.csv,.tsv,.txt"; i.onchange = () => { if (i.files[0]) openDataFile(i.files[0]); }; i.click(); };
     $("sprun").parentNode.appendChild(ob);
   }
-  const tab = document.createElement("button"); tab.id = "tabSuper"; tab.textContent = "SuperPlot (cells in experiments)";
+  const tab = document.createElement("button"); tab.id = "tabSuper"; tab.textContent = "SuperPlot"; tab.title = "Cells measured in several independent experiments";
   $("tabPower").parentNode.insertBefore(tab, $("tabPower"));
   DATA_BOX.super = "spdata"; STATE_IDS.push("spdata", "sptest");
   const grid = addGridView("spdata");
@@ -111,9 +111,49 @@
     entry[2] = () => {
       if ($(box).value.trim() !== "") return real();
       clearOut(); if ($(PARSED[m])) $(PARSED[m]).textContent = "";
-      $("result").innerHTML = `<p class="hint">Paste your data on the left, or open an Excel / CSV file. To see how this analysis works first, press “Load example”.</p>`;
+      $("result").innerHTML = welcome(m);
     };
   }
+  // ---- look and feel: what a first-time user needs in the first five seconds ----
+  const EX = { groups: ["example", () => EXAMPLE], dose: ["dexample", () => DEXAMPLE], xy: ["xyexample", () => XY_EXAMPLE], table: ["tabexample", () => TAB_EXAMPLE],
+    surv: ["svexample", () => SURV_EXAMPLE], many: ["mexample", () => MANY_EXAMPLE], two: ["tfexample", () => TWO_EXAMPLE], super: ["spexample", () => window.SP_EXAMPLE_TEXT || ""] };
+  const exText = m => { try { return EX[m][1]() || ""; } catch (e) { return ""; } };
+  const ICON = `<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="4" y="13" width="4.5" height="11" rx="1" fill="#1662c4"/><rect x="11.75" y="6" width="4.5" height="18" rx="1" fill="#1662c4" opacity=".75"/><rect x="19.5" y="16" width="4.5" height="8" rx="1" fill="#1662c4" opacity=".5"/></svg>`;
+  function welcome(m) {
+    const lines = exText(m).split("\n").slice(0, 5).map(l => l.split("\t").slice(0, 4));
+    const fmt = lines.length > 1 ? `<p class="fmtcap">The layout this analysis expects</p><table class="fmt">${lines.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>` : "";
+    return `<div class="empty"><div class="ico">${ICON}</div><h2>Your graph and statistics appear here</h2>
+      <p>Paste a table from Excel or Google Sheets into the box on the left, or open a file. The analysis runs as soon as the data are in, on this computer; nothing is uploaded.</p>
+      <div class="row"><button class="primary" data-act="open">Open Excel / CSV file</button><button data-act="example">Load example</button></div>${fmt}</div>`;
+  }
+  $("result").addEventListener("click", e => {
+    const b = e.target.closest("[data-act]"); if (!b || !EX[mode]) return;
+    if (b.dataset.act === "example") $(EX[mode][0]).click();
+    else { const o = $(DATA_BOX[mode]).closest("section").querySelector(".openxl"); if (o) o.click(); }
+  });
+  for (const [m, box] of Object.entries(DATA_BOX)) {
+    const ta = $(box); if (!ta || !EX[m]) continue;
+    const sec = ta.closest("section");
+    // the buttons sit right under the data, not below every setting
+    const exb = $(EX[m][0]), row = exb && exb.closest(".row");
+    if (row && sec.contains(row)) { row.classList.add("actions"); const gw = ta.nextElementSibling && ta.nextElementSibling.classList.contains("gridwrap") ? ta.nextElementSibling : ta; gw.insertAdjacentElement("afterend", row); }
+    // show the expected layout inside the empty box
+    const lines = exText(m).split("\n").slice(0, 4).join("\n");
+    if (lines) ta.placeholder = "Paste your table here, e.g.\n\n" + lines + "\n…";
+    // paste = instant result; typing = result after a short pause
+    let t = 0;
+    ta.addEventListener("paste", () => setTimeout(() => { if (mode === m) MODES[m][2](); }, 0));
+    ta.addEventListener("input", e => { if (e.inputType === "insertFromPaste") return; clearTimeout(t); t = setTimeout(() => { if (mode === m) MODES[m][2](); }, 700); });
+  }
+  // step numbers ("1. Paste your data") become small numbered circles
+  document.querySelectorAll("main section.card > label").forEach(l => {
+    const n = l.firstChild; if (!n || n.nodeType !== 3) return; const mm = n.textContent.match(/^(\d)\.\s+/); if (!mm) return;
+    n.textContent = n.textContent.slice(mm[0].length); const s = document.createElement("span"); s.className = "step"; s.textContent = mm[1]; l.insertBefore(s, n);
+  });
+  // idle tools (download, share, edit graph, methods, R code) stay hidden until there is something to use them on
+  const sync = () => document.body.classList.toggle("is-empty", !$("chart").querySelector("svg") && !$("result").querySelector("table:not(.fmt)"));
+  const mo = new MutationObserver(sync); mo.observe($("chart"), { childList: true }); mo.observe($("result"), { childList: true, subtree: true }); sync();
+
   // the analysis in this tab is kept in sessionStorage: only this browser tab can read it, and the browser deletes it
   // when the tab is closed. It is never sent anywhere. The checks (?check=...) start clean and save nothing.
   const KEY = "figrigor.tab.v1", checking = /[?&]check=/.test(location.search);

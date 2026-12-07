@@ -175,7 +175,7 @@ function transformGroups(text, op, control, n) {
     }
     setTimeout(() => (btn.textContent = "Copy"), 2500);
   }
-  const add = () => res.querySelectorAll("table").forEach(t => {
+  const add = () => res.querySelectorAll("table:not(.fmt)").forEach(t => {
     if (t.previousElementSibling && t.previousElementSibling.classList.contains("tcopy")) return;
     const b = document.createElement("button"); b.className = "tcopy"; b.textContent = "Copy"; b.title = "Copy this table; paste into Excel, Word or Google Sheets";
     b.onclick = () => copyTable(t, b); t.parentNode.insertBefore(b, t);

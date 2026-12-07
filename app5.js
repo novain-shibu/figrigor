@@ -165,7 +165,7 @@ async function openDataFile(file) {
   inp.onchange = () => { if (inp.files[0]) openDataFile(inp.files[0]); inp.value = ""; };
   for (const [m, box] of Object.entries(DATA_BOX)) {
     const ta = $(box); if (!ta) continue;
-    const b = document.createElement("button"); b.textContent = "Open Excel / CSV file"; b.title = "Reads .xlsx, .csv or .tsv on this computer; nothing is uploaded"; b.className = "openxl";
+    const b = document.createElement("button"); b.textContent = "Open file"; b.title = "Reads .xlsx, .csv or .tsv on this computer; nothing is uploaded"; b.className = "openxl";
     b.onclick = () => { if (mode !== m) setMode(m); inp.click(); };
     const row = [...ta.parentNode.querySelectorAll(":scope > .row")].filter(x => x.querySelector("button")).pop(); if (row) row.appendChild(b);
     ta.addEventListener("dragover", e => { e.preventDefault(); ta.classList.add("drop"); });
@@ -184,8 +184,8 @@ STATE_IDS.push("tfdata", "tflayout", "tfcmp", "tfbars", "tfstyle", "tfnameA", "t
 
 // ?check=real runs the published-dataset check (realcheck.js) inside the real app
 if (/[?&]check=real\b/.test(location.search)) { const s = document.createElement("script"); s.src = "realcheck.js?v=27"; s.onload = () => realCheck(); document.body.appendChild(s); }
-if (/[?&]check=messy\b/.test(location.search)) { const s = document.createElement("script"); s.src = "messycheck.js?v=53"; s.onload = () => messyCheck(); document.body.appendChild(s); }
-if (/[?&]check=security\b/.test(location.search)) { const s = document.createElement("script"); s.src = "securitycheck.js?v=53"; s.onload = () => securityCheck(); document.body.appendChild(s); }
+if (/[?&]check=messy\b/.test(location.search)) { const s = document.createElement("script"); s.src = "messycheck.js?v=56"; s.onload = () => messyCheck(); document.body.appendChild(s); }
+if (/[?&]check=security\b/.test(location.search)) { const s = document.createElement("script"); s.src = "securitycheck.js?v=56"; s.onload = () => securityCheck(); document.body.appendChild(s); }
 
 // ---------- "Help me choose the test": three plain questions -> a test, with the reason in words ----------
 function guideAdvice() {

@@ -45,7 +45,7 @@ const APP_VERSION = "0.9.0";
   new MutationObserver(stamp).observe(m, { childList: true, characterData: true, subtree: true }); stamp();
   const h = document.querySelector("header"), b = document.createElement("span");
   b.className = "badge";
-  b.innerHTML = `v${APP_VERSION} · <a href="test.html" target="_blank" rel="noopener">checked against R and SciPy: open the test page</a> · <a href="index.html?check=real" target="_blank" rel="noopener">see it on published data</a>`;
+  b.innerHTML = `<span class="ver">v${APP_VERSION}</span><a class="chip ok" href="test.html" target="_blank" rel="noopener" title="Open the test page: more than 43,000 checks run in your browser">✓ Checked against R and SciPy</a><a class="chip" href="index.html?check=real" target="_blank" rel="noopener" title="Published datasets run through the app, compared with R">See it on published data</a>`;
   h.appendChild(b);
 })();
 
@@ -56,12 +56,12 @@ const APP_VERSION = "0.9.0";
   if (online && "serviceWorker" in navigator && !/[?&]check=/.test(location.search)) navigator.serviceWorker.register("sw.js").catch(() => { });
   const b = document.querySelector("header .badge"); if (!b) return;
   if (!online) { // running from the downloaded single file
-    b.insertAdjacentHTML("beforeend", " · offline copy (from a file)");
+    b.insertAdjacentHTML("beforeend", `<span class="chip">Offline copy (from a file)</span>`);
     const sh = document.getElementById("share");
     if (sh) sh.onclick = () => { const box = document.getElementById("sharebox"); box.classList.remove("hidden"); box.innerHTML = "Share links need the online version of the app. In this offline copy, use <b>Save project</b> and send the file instead."; };
     return;
   }
-  b.insertAdjacentHTML("beforeend", ` · <a href="#" id="dlapp">download the app as one file (works offline)</a>`);
+  b.insertAdjacentHTML("beforeend", `<a class="chip" href="#" id="dlapp" title="One HTML file that works with no internet">⤓ Offline copy</a>`);
   document.getElementById("dlapp").onclick = async ev => {
     ev.preventDefault(); const a = ev.target, old = a.textContent; a.textContent = "building...";
     try {
@@ -73,7 +73,7 @@ const APP_VERSION = "0.9.0";
       html = html.replace(/<link rel="(icon|apple-touch-icon)"[^>]*>\s*/g, "").replace(/<link rel="manifest"[^>]*>\s*/, "").replace("<head>", `<head>\n${"<"}!-- figrigor version ${APP_VERSION}: single-file offline copy. Free software under GPL-3.0-or-later. -->`);
       const blob = new Blob([html], { type: "text/html" }), u = URL.createObjectURL(blob), dl = document.createElement("a");
       dl.href = u; dl.download = `figrigor-${APP_VERSION}-offline.html`; dl.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
-      a.textContent = "downloaded: open the file in any browser";
+      a.textContent = "Downloaded: open it in any browser";
     } catch (e) { a.textContent = old + " (failed: " + e.message + ")"; }
   };
 })();
