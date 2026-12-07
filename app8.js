@@ -169,12 +169,15 @@ function transformGroups(text, op, control, n) {
   async function copyTable(t, btn) {
     const tc = t.cloneNode(true); tc.querySelectorAll("td, th").forEach(c => { const x = c.textContent.trim(), y = safe(x); if (y !== x) c.textContent = y; });
     const text = tsv(t), html = `<table border="1" style="border-collapse:collapse">${tc.innerHTML}</table>`;
+    // rich copy (table + text) first; some browsers refuse it but allow plain text, which Excel still splits into columns
+    const rich = () => window.ClipboardItem ? navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]) : Promise.reject();
     try {
-      if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]);
-      else await navigator.clipboard.writeText(text);
+      await rich().catch(() => navigator.clipboard.writeText(text));
       btn.textContent = "Copied";
-    } catch (e) { // clipboard blocked (e.g. some file:// pages): select the table so Ctrl+C works
-      const r = document.createRange(); r.selectNode(t); const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = "Selected: press Ctrl+C";
+    } catch (e) { // clipboard blocked (e.g. some file:// pages): select the table so the user can copy it
+      const r = document.createRange(); r.selectNode(t); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      const ua = navigator.userAgent, mac = /Mac/.test(navigator.platform || ua), touch = navigator.maxTouchPoints > 1;
+      btn.textContent = /iPhone|iPad|iPod|Android/.test(ua) || (mac && touch) ? "Selected: tap Copy" : mac ? "Selected: press ⌘C" : "Selected: press Ctrl+C";
     }
     setTimeout(() => (btn.textContent = "Copy"), 2500);
   }
